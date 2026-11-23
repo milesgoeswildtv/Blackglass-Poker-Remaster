@@ -19,8 +19,8 @@ class GameNamespace{constructor(validCode){this.validCode=validCode}idFromName(n
 async function signedSession(identity,secret){let s='';for(const b of enc.encode(JSON.stringify(identity)))s+=String.fromCharCode(b);const body=btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']),bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(body)));let raw='';for(const b of bytes)raw+=String.fromCharCode(b);const sig=btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return body+'.'+sig}
 async function cookie(identity,secret){return'ftp_account='+await signedSession({...identity,exp:Date.now()+60000},secret)}
 function post(url,body){return new Request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}
-const host={id:'host-account',provider:'discord',providerId:'host-account',username:'host',displayName:'Host'};
-const guest={id:'guest-account',provider:'discord',providerId:'guest-account',username:'guest',displayName:'Guest'};
+const host={id:'host-account',provider:'network',providerId:'host-account',username:'host',displayName:'Host'};
+const guest={id:'guest-account',provider:'network',providerId:'guest-account',username:'guest',displayName:'Guest'};
 
 test('host keys bind to the first account and cannot be shared to another account',async()=>{
  const registry=new AccessRegistry(state(),{}),generated=await registry.fetch(post('https://access.internal/admin/generate',{type:'permanent',count:1})),g=await generated.json(),key=g.keys[0].key;

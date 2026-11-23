@@ -62,6 +62,7 @@ async function telegramSession(ns, { id = 777 } = {}) {
   };
   const initData = await signedInitData(fields, botToken);
   const env = {
+    LOCAL_AUTH_FIXTURES: 'true',
     ACCOUNTS: ns,
     TELEGRAM_BOT_TOKEN: botToken,
     AUTH_SECRET: authSecret,
@@ -71,7 +72,7 @@ async function telegramSession(ns, { id = 777 } = {}) {
     TELEGRAM_STARS_REGALIA: '199',
     TELEGRAM_STARS_TRIPLE_THREAT: '399'
   };
-  const response = await handleAuthApi(new Request('https://crashout.test/api/auth/telegram', {
+  const response = await handleAuthApi(new Request('http://127.0.0.1/api/auth/telegram', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ initData })
@@ -102,7 +103,7 @@ async function withFetch(fake, fn) {
 }
 
 function webhookRequest(secret, update) {
-  return new Request('https://crashout.test/api/telegram/webhook', {
+  return new Request('http://127.0.0.1/api/telegram/webhook', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -140,7 +141,7 @@ test('Telegram Stars invoice -> precheckout -> successful payment -> replay -> r
   const calls = [];
 
   await withFetch(telegramApiFetch(calls), async () => {
-    const invoiceRes = await handleTelegramStarsApi(new Request('https://crashout.test/api/shop/stars/invoice', {
+    const invoiceRes = await handleTelegramStarsApi(new Request('http://127.0.0.1/api/shop/stars/invoice', {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ item: 'constellation' })
@@ -211,7 +212,7 @@ test('Telegram Stars invoice -> precheckout -> successful payment -> replay -> r
     assert.equal(profile.account.purchases[0].amountTotal, 149);
 
     const purchaseId = profile.account.purchases[0].purchaseId;
-    const refundRes = await handleTelegramStarsApi(new Request('https://crashout.test/api/shop/stars/refund', {
+    const refundRes = await handleTelegramStarsApi(new Request('http://127.0.0.1/api/shop/stars/refund', {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ purchaseId })
@@ -238,7 +239,7 @@ test('Stars webhook rejects wrong secret and precheckout rejects mismatched amou
     let r = await handleTelegramStarsApi(webhookRequest('wrong', {}), env);
     assert.equal(r.status, 401);
 
-    r = await handleTelegramStarsApi(new Request('https://crashout.test/api/shop/stars/invoice', {
+    r = await handleTelegramStarsApi(new Request('http://127.0.0.1/api/shop/stars/invoice', {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ item: 'regalia' })
@@ -286,7 +287,7 @@ test('second overlapping Stars checkout is declined while the first is approved'
 
   await withFetch(telegramApiFetch(calls), async () => {
     for (let i = 0; i < 2; i++) {
-      const r = await handleTelegramStarsApi(new Request('https://crashout.test/api/shop/stars/invoice', {
+      const r = await handleTelegramStarsApi(new Request('http://127.0.0.1/api/shop/stars/invoice', {
         method: 'POST',
         headers: { cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ item: 'constellation' })
