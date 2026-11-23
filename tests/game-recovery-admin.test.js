@@ -64,7 +64,7 @@ test('tournament session can be recovered by account after local storage is lost
 });
 
 test('poker gate replaces spoofed recovery account id with the authenticated canonical account',async()=>{
- const accounts=new AccountNamespace(),secret='recover-secret',identity={id:'acct-host',provider:'discord',providerId:'acct-host',username:'host',displayName:'Host'},env={ACCOUNTS:accounts,AUTH_SECRET:secret};
+ const accounts=new AccountNamespace(),secret='recover-secret',identity={id:'acct-host',provider:'network',providerId:'acct-host',username:'host',displayName:'Host'},env={ACCOUNTS:accounts,AUTH_SECRET:secret};
  await accountRequest(env,identity,'/sync');await accountRequest(env,identity,'/access/invite-grant',{kind:'table',code:'TAB123',source:'created'});
  const c=await cookie(identity,secret),gated=await gatePokerRequest(post('https://crashout.test/api/tables/TAB123/recover',{accountId:'spoof'},{cookie:c}),env);assert.equal(gated.response,null);const body=await gated.request.json();assert.equal(body.accountId,'acct-host');
 });

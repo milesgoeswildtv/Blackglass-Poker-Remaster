@@ -8,8 +8,8 @@ async function signedSession(identity,secret){const body=b64url(enc.encode(JSON.
 function requestWithSession(token){return new Request('https://fulltilt.test/api/auth/me',{headers:{cookie:`ftp_account=${token}`}})}
 
 test('account session accepts a valid HMAC and rejects a tampered signature',async()=>{
- const secret='launch-test-secret',token=await signedSession({id:'discord-verified',username:'sam',displayName:'Sam',exp:Date.now()+60000},secret),valid=await authenticatedIdentity(requestWithSession(token),{AUTH_SECRET:secret});
- assert.equal(valid?.id,'discord-verified');
+ const secret='launch-test-secret',token=await signedSession({id:'network:verified',provider:'network',username:'sam',displayName:'Sam',exp:Date.now()+60000},secret),valid=await authenticatedIdentity(requestWithSession(token),{AUTH_SECRET:secret});
+ assert.equal(valid?.id,'network:verified');
  const last=token.at(-1),tampered=`${token.slice(0,-1)}${last==='A'?'B':'A'}`;
  assert.equal(await authenticatedIdentity(requestWithSession(tampered),{AUTH_SECRET:secret}),null);
 });

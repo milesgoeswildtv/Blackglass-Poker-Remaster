@@ -3,7 +3,7 @@ import{accountRequest,linkTelegramToDiscord,resolveAccountId}from'./account-link
 const enc=new TextEncoder(),dec=new TextDecoder();
 const SESSION_COOKIE='ftp_account',STATE_COOKIE='ftp_oauth_state',NEXT_COOKIE='ftp_oauth_next',LINK_COOKIE='ftp_oauth_link',SESSION_SECONDS=60*60*24*30;
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store',...headers}})}
-function parseCookies(req){const out={};for(const part of String(req.headers.get('cookie')||'').split(';')){const i=part.indexOf('=');if(i>0)out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim())}return out}
+function parseCookies(req){const out=Object.create(null);for(const part of String(req.headers.get('cookie')||'').split(';')){const i=part.indexOf('=');if(i>0){try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim())}catch{}}}return out}
 function b64url(bytes){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function fromB64url(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const raw=atob(s),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes}
 function canonicalB64url(s){s=String(s||'');if(!s||!/^[A-Za-z0-9_-]+$/.test(s)||s.length%4===1)throw Error('Invalid base64url.');const bytes=fromB64url(s);if(b64url(bytes)!==s)throw Error('Non-canonical base64url.');return bytes}
@@ -22,9 +22,25 @@ function secureCookie(name,value,maxAge){return`${name}=${encodeURIComponent(val
 function clearCookie(name){return`${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`}
 function discordRedirect(u,env,c,state){const redirect=env.DISCORD_REDIRECT_URI||`${u.origin}/api/auth/callback`,q=new URLSearchParams({client_id:c.clientId,response_type:'code',redirect_uri:redirect,scope:'identify',state,prompt:'consent'});return{redirect,location:`https://discord.com/oauth2/authorize?${q}`}}
 function appendClear(headers,...names){for(const name of names)headers.append('set-cookie',clearCookie(name));return headers}
-export async function authenticatedIdentity(req,env){const c=config(env);if(!c.authSecret)return null;return await verifyToken(parseCookies(req)[SESSION_COOKIE],c.authSecret)}
+const legacyFixtures = (url, env) => env.LOCAL_AUTH_FIXTURES === 'true' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+const legacyRoutes = new Set(['/api/auth/discord','/api/auth/callback','/api/auth/telegram','/api/auth/telegram/config','/api/auth/link/discord','/api/auth/crashout/status']);
+
+export async function authenticatedIdentity(req, env) {
+  const identity = await verifyToken(parseCookies(req)[SESSION_COOKIE], env.AUTH_SECRET);
+  return identity && (identity.provider === 'network' || legacyFixtures(new URL(req.url), env)) ? identity : null;
+}
+
+export async function openNetworkSession(env, claims) {
+  const displayName = (typeof claims.name === 'string' ? claims.name.trim().slice(0, 64) : '') || 'Network Player';
+  const identity = { id: `network:${claims.sub}`, provider: 'network', providerId: claims.sub, username: displayName, displayName };
+  const profile = await accountRequest(env, identity, '/sync');
+  if (!profile?.account) throw new Error('Poker account storage did not return an account');
+  return secureCookie(SESSION_COOKIE, await sessionToken(identity, env.AUTH_SECRET), SESSION_SECONDS);
+}
+
 export async function handleAuthApi(req,env){const u=new URL(req.url),c=config(env);
- if(u.pathname==='/api/auth/telegram/config'&&req.method==='GET')return json({enabled:!!c.telegramBotToken,botUsername:c.telegramBotUsername,appShortName:c.telegramAppShortName});
+ if(legacyRoutes.has(u.pathname.replace(/\/+$/, '')) && !legacyFixtures(u, env))return json({error:'Not found.'},404);
+ if(u.pathname==='/api/telegram/config'&&req.method==='GET')return json({enabled:!!c.telegramBotToken,botUsername:c.telegramBotUsername,appShortName:c.telegramAppShortName});
  if(u.pathname==='/api/auth/telegram'&&req.method==='POST'){if(!c.telegramBotToken||!c.authSecret)return json({error:'Telegram login is not configured yet.'},503);let body={};try{body=await req.json()}catch{}const verified=await verifyTelegramInitData(body.initData,c.telegramBotToken,{maxAgeSeconds:c.telegramMaxAge});if(!verified)return json({error:'Telegram session could not be verified. Reopen Full Tilt from Telegram.'},401);const identity=telegramIdentity(verified.user),profile=await accountRequest(env,identity,'/sync'),signed=await sessionToken(identity,c.authSecret);return json({ok:true,identity:publicIdentity(identity),account:profile?.account||null,startParam:verified.startParam||''},200,{'set-cookie':secureCookie(SESSION_COOKIE,signed,SESSION_SECONDS)})}
  if(u.pathname==='/api/auth/link/discord'&&req.method==='GET'){if(!c.clientId||!c.clientSecret||!c.authSecret)return json({error:'Discord login is not configured yet.'},503);const identity=await authenticatedIdentity(req,env);if(!identity)return json({error:'Full Tilt login required.'},401);if(String(identity.provider)!=='telegram')return json({error:'Discord is already your primary Full Tilt login.'},400);const state=crypto.randomUUID(),{location}=discordRedirect(u,env,c,state),headers=new Headers({location,'cache-control':'no-store'});headers.append('set-cookie',secureCookie(STATE_COOKIE,state,600));headers.append('set-cookie',secureCookie(LINK_COOKIE,'discord',600));headers.append('set-cookie',clearCookie(NEXT_COOKIE));return new Response(null,{status:302,headers})}
  if(u.pathname==='/api/auth/discord'&&req.method==='GET'){if(!c.clientId||!c.clientSecret||!c.authSecret)return json({error:'Discord login is not configured yet.'},503);const state=crypto.randomUUID(),next=safeNext(u.searchParams.get('next')),{location}=discordRedirect(u,env,c,state),headers=new Headers({location,'cache-control':'no-store'});headers.append('set-cookie',secureCookie(STATE_COOKIE,state,600));headers.append('set-cookie',clearCookie(LINK_COOKIE));if(next)headers.append('set-cookie',secureCookie(NEXT_COOKIE,next,600));else headers.append('set-cookie',clearCookie(NEXT_COOKIE));return new Response(null,{status:302,headers})}
