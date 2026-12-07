@@ -6,6 +6,8 @@ Signed-in Network players can join a listed quick table or tournament at no char
 
 Permanent hosting is a one-time $25 USD purchase in the [CrashØut NetwØrk PØker store](https://crashout-network.pages.dev/#shop/poker). The Network grants the account-bound entitlement after a verified payment webhook. A full refund removes hosting access. PØker checks the Network entitlement before creating either kind of hosted game. A Network entitlement outage leaves joining and practice available.
 
+During rollout, when Network explicitly reports the checkout is unavailable, signed-in Network accounts can still use host grants already redeemed on their linked PØker account. The existing one-time grants are consumed only for successful game creation. Redemption stays closed. Once Network checkout is available, the Network entitlement is the sole source of hosting access.
+
 ## Release verification
 
 1. In the Network repository, apply the host-pass migration and deploy the three Edge Functions to the approved test project. Follow `docs/POKER_HOST_PASS.md` in that repository for the test Stripe setup.

@@ -85,3 +85,47 @@ test('a paid Network host can list a room that a free Network player can join', 
   assert.equal(joined.status, 200);
   assert.ok((await joined.json()).token);
 });
+
+test('only redeemed grants bridge hosting until Network checkout is enabled', async (t) => {
+  const env = { AUTH_SECRET: 'local-poker-transition-fixture', CRASHOUT_POKER_ADAPTER_KEY: 'fixture-adapter'.repeat(3) };
+  env.ACCOUNTS = namespace(PlayerAccount, env);
+  env.TABLES = namespace(PokerTable, env);
+  env.GAME_REGISTRY = namespace(GameRegistry, env);
+  let checkoutAvailable = false;
+  let paid = false;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).endsWith('/poker-host-checkout')) return Response.json({ available: checkoutAvailable });
+    assert.match(String(url), /poker-host-access$/);
+    return Response.json({ host_access: paid && JSON.parse(init.body).user_id === subject });
+  });
+  const hostCookie = await session(env, subject);
+  const guestCookie = await session(env, another);
+  const grant = (keyId, type) => env.ACCOUNTS.get(`network:${subject}`).fetch('https://account.internal/access/host-grant', {
+    method: 'POST', body: JSON.stringify({ keyId, type })
+  });
+  const create = (cookie, config = {}) => router.fetch(new Request(origin + '/api/tables', {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(config)
+  }), env);
+  const canHost = async cookie => (await (await router.fetch(new Request(origin + '/api/auth/me', {
+    headers: { cookie }
+  }), env)).json()).hostAccess;
+
+  assert.equal((await grant('existing-once', 'one-time')).status, 200);
+  assert.equal(await canHost(hostCookie), true);
+  assert.equal(await canHost(guestCookie), false);
+  assert.equal((await create(guestCookie)).status, 403);
+  assert.equal((await create(hostCookie, { startingChips: -50 })).status, 400);
+  assert.equal(await canHost(hostCookie), true);
+  assert.equal((await create(hostCookie)).status, 200);
+  assert.equal(await canHost(hostCookie), false);
+  assert.equal((await create(hostCookie)).status, 403);
+
+  assert.equal((await grant('existing-permanent', 'permanent')).status, 200);
+  assert.equal(await canHost(hostCookie), true);
+  checkoutAvailable = true;
+  assert.equal(await canHost(hostCookie), false);
+  assert.equal((await create(hostCookie)).status, 403);
+  paid = true;
+  assert.equal(await canHost(hostCookie), true);
+  assert.equal((await create(hostCookie)).status, 200);
+});

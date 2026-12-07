@@ -1,4 +1,5 @@
 import{authenticatedIdentity}from'./auth.js';
+import{accountRequest}from'./account-links.js';
 import{isTerminalGameStatus}from'./game-registry.js';
 import{MTT_MAX_PLAYERS}from'./mtt.js';
 
@@ -83,7 +84,13 @@ export async function hostedLobby(req,env){
 }
 
 export async function finalizeHostedGame(env,gated,response){
- if(!response.ok||!gated.identity||!gated.hostKind)return response;
+ if(!gated.identity||!gated.hostKind)return response;
+ if(gated.hostReservationId){
+  const path=response.ok?'/access/host-finalize':'/access/host-release';
+  try{await accountRequest(env,gated.identity,path,{reservationId:gated.hostReservationId})}
+  catch(error){console.error('host_access_reservation_failed',{kind:gated.hostKind,error:error.message})}
+ }
+ if(!response.ok)return response;
  const body=await response.clone().json().catch(()=>({}));
  const code=cleanCode(body.code);
  if(code)await recordGame(env,{kind:gated.hostKind,code,hostAccountId:gated.canonicalId,
