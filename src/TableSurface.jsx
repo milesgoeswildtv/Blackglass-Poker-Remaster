@@ -1,39 +1,298 @@
-import React from'react';
-import{Card}from'./TablePanels.jsx';
-import{assets,avatarFrameFor,cardBackFor,chipFor,plaqueFor}from'./assets.js';
-import'./gameplay.css';
-import'./pregame.css';
+import React from 'react';
+import { Card } from './PlayingCard.jsx';
+import { ClubMark } from './TableDrawers.jsx';
+import { ChipStack } from './ChipStack.jsx';
+import { assets, avatarFrameFor, cardBackFor, normalizeCosmetic, plaqueFor } from './assets.js';
+import { useTableMotion } from './useTableMotion.js';
+import './gameplay.css';
+import './pregame.css';
 
-const SLOT_PRESETS={
- 1:[[50,5]],2:[[18,22],[82,22]],3:[[50,5],[8,43],[92,43]],4:[[25,10],[75,10],[5,50],[95,50]],5:[[50,5],[8,25],[92,25],[12,67],[88,67]],6:[[50,5],[8,24],[92,24],[5,52],[95,52],[50,76]],7:[[50,4],[7,24],[93,24],[3,51],[97,51],[17,76],[83,76]],8:[[27,7],[73,7],[6,26],[94,26],[3,53],[97,53],[20,77],[80,77]]
+// Relative to the table stage. The viewer's own seat is always on the near rail.
+const SLOT_PRESETS = {
+  1: [[50, 6]],
+  2: [[21, 14], [79, 14]],
+  3: [[13, 42], [50, 6], [87, 42]],
+  4: [[10, 40], [29, 9], [71, 9], [90, 40]],
+  5: [[13, 73], [10, 35], [50, 6], [90, 35], [87, 73]],
+  6: [[15, 76], [7, 42], [28, 8], [72, 8], [93, 42], [85, 76]],
+  7: [[15, 76], [7, 49], [19, 20], [50, 6], [81, 20], [93, 49], [85, 76]],
+  8: [[21, 79], [6, 55], [9, 28], [31, 7], [69, 7], [91, 28], [94, 55], [79, 79]],
+  9: [[21, 79], [6, 55], [9, 28], [31, 7], [69, 7], [91, 28], [94, 55], [79, 79], [50, 91]]
 };
-function initials(name='Player'){return name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'P'}
-function AvatarVisual({player,className=''}){return <span className={`ftp3IdentityAvatar ${className}`}><span className="ftp3AvatarFallback">{initials(player?.name)}</span>{player?.avatarUrl&&<img className="ftp3AvatarPhoto" src={player.avatarUrl} alt="" referrerPolicy="no-referrer" onError={e=>e.currentTarget.remove()}/>}<img className="ftp3AvatarFrame" src={avatarFrameFor(player)} alt=""/></span>}
-function showdownWinners(state){if(state.street!=='showdown')return new Map();const map=new Map();for(const award of state.lastResult?.awards||[])map.set(award.playerId,(map.get(award.playerId)||0)+Number(award.amount||0));return map}
-function aroundHero(players,me){if(!players?.length)return[];if(!me)return players.slice(0,8);const hero=players.findIndex(p=>p.id===me.id);return players.map((player,index)=>({player,index,rel:(index-hero+players.length)%players.length})).filter(x=>x.rel!==0).sort((a,b)=>a.rel-b.rel).slice(0,8)}
-function opponentEntries(players,me){const source=aroundHero(players,me),slots=SLOT_PRESETS[source.length]||SLOT_PRESETS[8];return source.map((item,i)=>({...item,seatIndex:i,xy:slots[i]}))}
+
+const formatChips = value => Number(value || 0).toLocaleString();
+
+function AvatarVisual({ player, className = '' }) {
+  const initials = (player?.name || 'Player').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const cosmetic = normalizeCosmetic(player?.cosmetic);
+  return <span className={`ftp3IdentityAvatar ${className}`}>
+    <span className="ftp3AvatarFallback">{initials || 'P'}</span>
+    {player?.avatarUrl && <img key={player.avatarUrl} className="ftp3AvatarPhoto" src={player.avatarUrl} alt=""
+      referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}
+    {cosmetic !== 'default' && <img className="ftp3AvatarFrame" src={avatarFrameFor(player)} alt=""/>}
+  </span>;
+}
+
+function plaqueStyle(player) {
+  return normalizeCosmetic(player?.cosmetic) === 'default' ? undefined
+    : { '--player-plaque': `url(${plaqueFor(player)})` };
+}
+
+function showdownWinners(state) {
+  const winners = new Map();
+  if (state.street === 'showdown') {
+    for (const award of state.lastResult?.awards || []) {
+      winners.set(award.playerId, (winners.get(award.playerId) || 0) + Number(award.amount || 0));
+    }
+  }
+  return winners;
+}
+
+function opponentEntries(players, me) {
+  const origin = me ? players.findIndex(player => player.id === me.id) : -1;
+  const entries = origin < 0 ? players : [...players.slice(origin + 1), ...players.slice(0, origin)];
+  const slots = SLOT_PRESETS[entries.length] || [];
+  return entries.slice(0, slots.length).map((player, seatIndex) => ({
+    player, seatIndex, index: players.indexOf(player), xy: slots[seatIndex]
+  }));
+}
+
 function ChatIcon(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>}
 function LogIcon(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/></svg>}
-export function TableTopbar({code,state,onExit,me,onAction}){const isShowdown=state.street==='showdown',isSpectator=state.viewer?.type==='spectator';return <header className="ftp3Header"><button className="ftp3Back" onClick={onExit} aria-label="Back to lobby">‹</button><div className="ftp3HeaderBrand"><strong>{Number(state.smallBlind||0).toLocaleString()} / {Number(state.bigBlind||0).toLocaleString()} NLH</strong><span>Table {code} <i/> Hand #{state.handNumber||0}</span></div>{state.started&&me&&!isSpectator&&<div className="ftp3TopCommands">{!me.eliminated&&me.chips>0&&!isShowdown&&<button className={`ftp3SitOut ${me.sittingOut?'active':''}`} onClick={()=>onAction(me.sittingOut?'sitin':'sitout')}>{me.sittingOut?'Sit In':'Sit Out'}</button>}{me.host&&!isShowdown&&<button className="ftp3Pause" onClick={()=>onAction(state.paused?'resume':'pause')}>{state.paused?'Resume':'Pause'}</button>}{me.host&&<button className="danger ftp3EndGame" onClick={()=>onAction('end')}>End Game</button>}</div>}</header>}
-export function InfoStrip(){return null}
-function OpponentSeat({entry,state,pos,turnLeft,winners,me,onKick,onThrowTarget,throwingEnabled}){const{player,index,xy,seatIndex}=entry,[x,y]=xy,showCards=state.started&&!player.eliminated,isShowdown=state.street==='showdown',revealed=isShowdown&&Array.isArray(player.cards)&&player.cards.some(Boolean),cards=revealed?player.cards.slice(0,2):['',''],won=winners.has(player.id),allIn=player.chips===0&&!player.eliminated&&state.started;const dx=50-x,dy=50-y,mag=Math.hypot(dx,dy)||1,betX=x+(dx/mag)*18,betY=y+(dy/mag)*15;return <div className="ftp3SeatUnit" data-seat={seatIndex} style={{'--seat-x':`${x}%`,'--seat-y':`${y}%`,'--bet-x':`${betX}%`,'--bet-y':`${betY}%`}}><div className={`ftp3Seat ${player.turn?'turn':''} ${player.folded?'folded':''} ${player.eliminated?'out':''} ${player.sittingOut?'sittingout':''} ${allIn?'allin':''} ${isShowdown&&winners.size?(won?'winner':'showdownDim'):''}`}><div className="ftp3SeatCards">{showCards&&cards.map((c,i)=><Card key={i} c={c} backAsset={cardBackFor(player)}/>)}</div><div className={`ftp3SeatPlaque ${throwingEnabled?'throwableTarget':''}`} data-throw-player={player.id} role={throwingEnabled?'button':undefined} tabIndex={throwingEnabled?0:undefined} aria-label={throwingEnabled?`Throw at ${player.name}`:undefined} onClick={throwingEnabled?()=>onThrowTarget?.(player):undefined} onKeyDown={throwingEnabled?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onThrowTarget?.(player)}}:undefined} style={{'--player-plaque':`url(${plaqueFor(player)})`}}><AvatarVisual player={player} className="ftp3Avatar"/><span className="ftp3SeatCopy"><b>{player.name}</b><strong>{Number(player.chips||0).toLocaleString()}</strong></span>{pos[index]&&<em className="ftp3Pos">{pos[index]}</em>}{player.turn&&turnLeft!=null&&<i className="ftp3Clock">{turnLeft}s</i>}{player.sittingOut&&<i className="ftp3Away">AWAY</i>}{won&&<i className="ftp3Win">+{Number(winners.get(player.id)||0).toLocaleString()}</i>}{me?.host&&!state.started&&!player.host&&<button className="ftp3SeatKick" onClick={e=>{e.stopPropagation();onKick?.(player.id)}} aria-label={`Remove ${player.name}`}>×</button>}</div></div>{player.bet>0&&<div className="ftp3Bet"><img src={chipFor(player,'purple')} alt=""/><b>{Number(player.bet).toLocaleString()}</b></div>}</div>}
-export function PokerFelt({state,finished,pos,turnLeft,me,onKick,onThrowTarget,throwingEnabled=false}){const winners=showdownWinners(state),entries=opponentEntries(state.players,me),live=Array.isArray(state.livePots)?state.livePots:[],isShowdown=state.street==='showdown',pot=isShowdown?Number(state.lastResult?.settledPot||0):Number(state.pot||0);return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length} data-street={state.street}><img className="ftp3TableShell" src={assets.default.gameplayTableRemaster} alt="" aria-hidden="true"/>{entries.map(entry=><OpponentSeat key={entry.player.id} entry={entry} state={state} pos={pos} turnLeft={turnLeft} winners={winners} me={me} onKick={onKick} onThrowTarget={onThrowTarget} throwingEnabled={throwingEnabled}/>) }<div className="ftp3Board">{state.board.map((c,i)=><Card key={`${state.handNumber}-${i}`} c={c}/>)}{state.board.length===0&&<span className="ftp3Street">{state.started?(state.paused?'Paused':'Pre-flop'):finished?'Game complete':'Waiting for start'}</span>}</div><div className="ftp3Pot"><small>{isShowdown?'AWARDED':'POT'}</small><strong>{pot.toLocaleString()}</strong></div>{!isShowdown&&live.length>1&&<div className="ftp3SidePots">{live.slice(0,4).map((p,i)=><span key={i}><small>{i===0?'MAIN':`SIDE ${i}`}</small><b>{Number(p.amount||0).toLocaleString()}</b></span>)}</div>}</section>}
-export function TableHUD({state,me,isSpectator,strength,turnLeft,raise,setRaise,showHistory,setShowHistory,showChat,unreadChat=0,onToggleChat,preAction,onPreAction,showTestBot=false,onAction}){
- const sittingOut=!!me?.sittingOut,bankMs=Math.max(0,Number(me?.timeBankMs||0)),isShowdown=state.street==='showdown',muckEntry=isShowdown?(state.lastResult?.mucked||[]).find(x=>x.playerId===me?.id):null,shownEntry=isShowdown?(state.lastResult?.revealed||[]).find(x=>x.playerId===me?.id):null,showdownChoice=!!(muckEntry&&!muckEntry.confirmed),muckConfirmed=!!muckEntry?.confirmed,rabbitRevealed=isShowdown&&state.lastResult?.rabbitBoard?.length===5,rabbitAvailable=!!(isShowdown&&me&&!isSpectator&&state.lastResult?.uncontested&&!rabbitRevealed&&(state.lastResult?.board?.length||0)<5),canAct=!!(me&&state.started&&!state.paused&&!isShowdown&&me.turn&&!me.folded&&!me.eliminated&&me.chips>0&&!sittingOut),canQueue=!!(me&&state.started&&!state.paused&&!isShowdown&&!me.turn&&!me.folded&&!me.eliminated&&me.chips>0&&!sittingOut),canTimeBank=canAct&&bankMs>0,toCall=Math.min(Number(me?.chips||0),Math.max(0,Number(state.toCall||0))),minRaise=Math.max(0,Number(state.raiseTo||0)),maxRaise=Math.max(minRaise,Number(me?.bet||0)+Number(me?.chips||0)),target=Math.min(maxRaise,Math.max(minRaise,Number(raise||minRaise))),heroCards=Array.isArray(me?.cards)?me.cards:[];
- function quick(frac){if(!state.canRaise)return;const call=Math.max(0,Number(state.toCall||0)),pot=Math.max(0,Number(state.pot||0)),currentBet=Number(state.currentBet||0),suggested=Math.round(currentBet+call+(pot*frac)),clamped=Math.min(maxRaise,Math.max(minRaise,suggested));setRaise(String(clamped))}
- const primaryLabel=state.toCall===0?'Check':'Call',winners=showdownWinners(state),heroWon=!!(isShowdown&&me&&winners.has(me.id)),heroDim=!!(isShowdown&&winners.size&&me&&!heroWon);
- return <><div className={`ftp3Hero ${heroWon?'winner':''} ${heroDim?'showdownDim':''}`}><div className="ftp3HeroCards">{heroCards.length?heroCards.map((card,i)=><Card key={i} c={card} backAsset={cardBackFor(me)}/>):<><Card c="" backAsset={cardBackFor(me)}/><Card c="" backAsset={cardBackFor(me)}/></>}</div>{strength&&state.started&&!me?.folded&&!isShowdown&&<div className="ftp3Strength">{strength}</div>}<div className="ftp3HeroPlaque" data-throw-player={me?.id||''} style={{'--player-plaque':`url(${plaqueFor(me)})`}}><AvatarVisual player={me} className="ftp3HeroAvatar"/><div><small>{isSpectator?'SPECTATOR':'YOU'}</small><b>{Number(me?.chips||0).toLocaleString()}</b></div>{canTimeBank&&<button className="ftp3ExtraTime" title="Add 15 seconds of decision time" onClick={()=>onAction('timebank')}>+15s</button>}{canAct&&turnLeft!=null&&<em>{turnLeft}s</em>}</div></div>
- <section className="ftp3ActionDock">
- {!state.started?(state.street==='finished'||state.endedByHost)?<div className="ftp3Watching">Game complete</div>:me?.host?<div className="ftp3PregameControls"><button className="ftp3Start" onClick={()=>onAction('start')}>Start Game</button>{showTestBot&&<button className="ftp3OwnerBotControl" onClick={()=>onAction('addbot')}>+ Test Bot</button>}</div>:<div className="ftp3Watching">Waiting for the host to start</div>
- :isSpectator?<div className="ftp3Watching">Watching table • read only</div>
- :<>
- {showdownChoice&&<div className="ftp3ShowdownChoice"><span><small>LOSING HAND</small><b>Show it or muck it?</b></span><button onClick={()=>onAction('showhand')}>Show Hand</button><button onClick={()=>onAction('muck')}>Muck</button></div>}
- {muckConfirmed&&<div className="ftp3StateNotice">HAND MUCKED</div>}
- {shownEntry?.reason==='voluntary'&&<div className="ftp3StateNotice">HAND SHOWN</div>}
- {rabbitAvailable&&<div className="ftp3Rabbit"><button onClick={()=>onAction('rabbit')}>🐇 Rabbit Hunt</button><small>Reveal the board that would have run out</small></div>}
- {rabbitRevealed&&<div className="ftp3StateNotice">RABBIT RAN • HYPOTHETICAL ONLY</div>}
- {sittingOut?<div className="ftp3Watching ftp3SittingOut">SITTING OUT • BLINDS STILL POST • YOU AUTO-FOLD</div>:canAct?<><div className="ftp3ActionRow"><button className="fold" onClick={()=>onAction('fold')}>Fold</button><button className="call" onClick={()=>onAction(state.toCall===0?'check':'call')}>{primaryLabel}{state.toCall>0&&<small>{toCall.toLocaleString()}</small>}</button><button className="raise" disabled={!state.canRaise} onClick={()=>onAction('raise',target)}>Raise<small>{state.canRaise?`to ${target.toLocaleString()}`:'—'}</small></button><button className="allin" disabled={!state.canAllIn} onClick={()=>onAction('allin')}>All In<small>{Number(me?.chips||0).toLocaleString()}</small></button></div>{state.canRaise&&<div className="ftp3RaiseRow"><span>Bet Size: <b>{target.toLocaleString()}</b></span><input type="range" min={minRaise} max={maxRaise} step="1" value={target} onChange={e=>setRaise(e.target.value)}/><div><button className="ftp3Bet25" onClick={()=>quick(.25)}>25%</button><button className="ftp3Bet50" onClick={()=>quick(.5)}>50%</button><button className="ftp3Bet75" onClick={()=>quick(.75)}>75%</button><button className="ftp3BetMax" onClick={()=>setRaise(String(maxRaise))}>Max</button></div></div>}</>:canQueue?<div className="ftp3PreActions"><small>PRE-ACTION</small><div><button className={preAction==='checkfold'?'active':''} onClick={()=>onPreAction('checkfold')}>Check / Fold</button><button className={preAction==='check'?'active':''} onClick={()=>onPreAction('check')}>Check</button><button className={preAction==='callany'?'active':''} onClick={()=>onPreAction('callany')}>Call Any</button></div></div>:!isShowdown&&<div className="ftp3Watching">Waiting for action…</div>}
- </>}
- <div className="ftp3UtilityBar"><button className={`ftp3Chat ${showChat?'active':''}`} onClick={onToggleChat} aria-label={unreadChat>0?`Chat, ${unreadChat} unread message${unreadChat===1?'':'s'}`:'Chat'}><ChatIcon/>Chat{unreadChat>0?` (${unreadChat})`:''}</button><button className={`ftp3HandLog ${showHistory?'active':''}`} onClick={()=>setShowHistory(v=>!v)}><LogIcon/>Hand Log</button></div>
- </section></>
+
+export function TableTopbar({ code, state, onExit, showRoom, onToggleRoom, panelsOpen, onImmersion, realtime }) {
+  return <header className="ftp3Header">
+    <div className="bgTableBrand">
+      <button type="button" className="ftp3Back" onClick={onExit} aria-label="Back to lobby"><ClubMark/></button>
+      <div><strong>BLACK GLASS<span> POKER</span></strong><small>CRASHØUT NETWØRK</small></div>
+    </div>
+    <div className="ftp3HeaderBrand">
+      <strong>{formatChips(state.smallBlind)} / {formatChips(state.bigBlind)} NLH</strong>
+      <span>Table {code} <i/> Hand #{state.handNumber || 0}</span>
+    </div>
+    <div className="bgTableNavigation">
+      {realtime !== 'live' && <span role="status" className="bgConnection">Reconnecting</span>}
+      <button type="button" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
+      {panelsOpen && <button type="button" className="bgImmersion" onClick={onImmersion} aria-label="Return to immersion" title="Return to immersion"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>}
+    </div>
+  </header>;
+}
+
+function TurnMeter({ ratio }) {
+  return <span className="bgTurnMeter" aria-hidden="true"><i style={{ '--turn-remaining': ratio }}/></span>;
+}
+
+function Bet({ amount, player, className = '' }) {
+  if (!(amount > 0)) return null;
+  return <div className={`ftp3Bet ${className}`}>
+    <ChipStack amount={amount} player={player}/><b>{formatChips(amount)}</b>
+  </div>;
+}
+
+function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestAction, me, onKick, onThrowTarget, throwingEnabled }) {
+  const { player, index, xy: [x, y], seatIndex } = entry;
+  const showdown = state.street === 'showdown';
+  const revealed = showdown && Array.isArray(player.cards) && player.cards.some(Boolean);
+  const showCards = state.started && !player.eliminated && !player.folded;
+  const cards = revealed ? player.cards.slice(0, 2) : ['', ''];
+  const won = winners.has(player.id);
+  const allIn = player.chips === 0 && !player.eliminated && !player.folded && state.started && !showdown;
+  const dx = 50 - x, dy = 50 - y, distance = Math.hypot(dx, dy) || 1;
+  const betX = x + dx / distance * 15, betY = y + dy / distance * 14;
+  const actionLabel = player.id === latestAction?.playerId && !showdown
+    ? { call: 'Call', check: 'Check', raise: 'Raise', fold: 'Fold', allin: 'All in' }[latestAction.type] : null;
+  return <div className="ftp3SeatUnit" data-seat={seatIndex}
+    style={{ '--seat-x': `${x}%`, '--seat-y': `${y}%`, '--bet-x': `${betX}%`, '--bet-y': `${betY}%` }}>
+    <div className={`ftp3Seat ${player.turn ? 'turn' : ''} ${player.folded ? 'folded' : ''} ${player.eliminated ? 'out' : ''} ${player.sittingOut ? 'sittingout' : ''} ${allIn ? 'allin' : ''} ${showdown && winners.size ? won ? 'winner' : 'showdownDim' : ''}`}>
+      <div className={`ftp3SeatCards ${revealed ? 'bgRevealed' : ''}`}>{showCards && cards.map((card, i) =>
+        <Card key={i} c={card} backAsset={cardBackFor(player)}/>)}</div>
+      <div className={`ftp3SeatPlaque ${throwingEnabled ? 'throwableTarget' : ''}`} data-throw-player={player.id}
+        data-bg-seat={player.id} role={throwingEnabled ? 'button' : undefined} tabIndex={throwingEnabled ? 0 : undefined}
+        aria-label={throwingEnabled ? `Throw at ${player.name}` : undefined}
+        onClick={throwingEnabled ? () => onThrowTarget?.(player) : undefined}
+        onKeyDown={throwingEnabled ? event => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onThrowTarget?.(player); }
+        } : undefined} style={plaqueStyle(player)}>
+        <AvatarVisual player={player} className="ftp3Avatar"/>
+        <span className="ftp3SeatCopy"><b title={player.name}>{player.name}</b><strong>{formatChips(player.chips)}</strong></span>
+        {pos[index] && <em className="ftp3Pos" title={{ D: 'Dealer', SB: 'Small blind', BB: 'Big blind', 'D/SB': 'Dealer and small blind' }[pos[index]]}>{pos[index]}</em>}
+        {player.turn && turnLeft != null && <><i className="ftp3Clock">{turnLeft}s</i><TurnMeter ratio={turnRatio}/></>}
+        {player.sittingOut && <i className="ftp3Away">AWAY</i>}
+        {won && <i className="ftp3Win">+{formatChips(winners.get(player.id))}</i>}
+        {(allIn || actionLabel) && !player.sittingOut && !player.turn && <i className="bgSeatAction">{allIn ? 'All in' : actionLabel}</i>}
+        {me?.host && !state.started && !player.host && <button type="button" className="ftp3SeatKick" onClick={event => {
+          event.stopPropagation(); onKick?.(player.id);
+        }} aria-label={`Remove ${player.name}`}>×</button>}
+      </div>
+    </div>
+    {state.started && <Bet amount={player.bet} player={player}/>}
+  </div>;
+}
+
+export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKick, onThrowTarget, throwingEnabled = false }) {
+  const winners = showdownWinners(state);
+  const entries = opponentEntries(state.players, me);
+  const showdown = state.street === 'showdown';
+  const pots = showdown ? state.lastResult?.pots || [] : state.livePots || [];
+  const pot = showdown
+    ? state.lastResult?.contestedPot ?? state.lastResult?.settledPot ?? 0
+    : state.pot || 0;
+  const latestAction = state.actionLog?.at(-1);
+  const motionLayer = useTableMotion(state);
+  return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length} data-street={state.street} aria-label="Poker table">
+    <picture>
+      <source media="(max-width: 650px) and (orientation: portrait)" srcSet={assets.default.blackGlassTablePortrait}/>
+      <img className="ftp3TableShell" src={assets.default.blackGlassTable} alt="" width="1580" height="691" fetchPriority="high"/>
+    </picture>
+    <span className="bgDeck" aria-hidden="true"/><span className="bgMuck" aria-hidden="true"/>
+    {!state.started && !finished && entries.length === 0 && SLOT_PRESETS[me ? 8 : 9].map(([x, y]) =>
+      <span className="bgEmptySeat" key={`${x}-${y}`} title="Open seat"
+        style={{ '--empty-x': `${x}%`, '--empty-y': `${y}%` }} aria-hidden="true">+</span>)}
+    {entries.map(entry => <OpponentSeat key={entry.player.id} entry={entry} state={state} pos={pos}
+      turnLeft={turnLeft} turnRatio={turnRatio} winners={winners} latestAction={latestAction} me={me}
+      onKick={onKick} onThrowTarget={onThrowTarget} throwingEnabled={throwingEnabled && state.started}/>)}
+    <div className="ftp3Board" aria-label="Community cards">{state.board.map((card, index) =>
+      <Card key={`${state.handNumber}-${index}`} c={card}/>)}
+      {state.board.length === 0 && <span className="ftp3Street">
+        {state.started ? state.paused ? 'Paused' : 'Pre-flop' : finished ? 'Game complete' : 'Waiting for start'}
+      </span>}
+    </div>
+    {(state.started || finished) && <div className="ftp3Pot"><ChipStack amount={pot}/><div><small>{showdown ? 'AWARDED' : 'POT'}</small><strong>{formatChips(pot)}</strong></div></div>}
+    {pots.length > 1 && <div className="ftp3SidePots">{pots.map((sidePot, index) =>
+      <span key={index}><small>{index ? `SIDE ${index}` : 'MAIN'}</small><b>{formatChips(sidePot.amount)}</b></span>)}</div>}
+    {me && state.started && <Bet amount={me.bet} player={me} className="bgHeroBet"/>}
+    <div className="bgTableMotion" ref={motionLayer} aria-hidden="true"/>
+  </section>;
+}
+
+export function TableHUD({
+  state, me, isSpectator, strength, turnLeft, raise, setRaise, showHistory, setShowHistory,
+  showChat, chatEnabled = true, unreadChat = 0, onToggleChat, turnRatio, position, actionPending, preAction,
+  onPreAction, showTestBot = false, onAction
+}) {
+  const sittingOut = !!me?.sittingOut;
+  const showdown = state.street === 'showdown';
+  const muckEntry = showdown ? state.lastResult?.mucked?.find(entry => entry.playerId === me?.id) : null;
+  const shownEntry = showdown ? state.lastResult?.revealed?.find(entry => entry.playerId === me?.id) : null;
+  const rabbitRevealed = showdown && state.lastResult?.rabbitBoard?.length === 5;
+  const rabbitAvailable = showdown && me && !isSpectator && state.lastResult?.uncontested
+    && !rabbitRevealed && (state.lastResult?.board?.length || 0) < 5;
+
+  const hasDecision = me && state.started && !state.paused && !showdown
+    && !me.folded && !me.eliminated && me.chips > 0 && !sittingOut;
+  const canAct = !!(hasDecision && me.turn);
+  const canQueue = !!(hasDecision && !me.turn);
+  const canTimeBank = canAct && Number(me.timeBankMs || 0) > 0;
+  const toCall = Math.min(Number(me?.chips || 0), Math.max(0, Number(state.toCall || 0)));
+  const minRaise = Math.max(0, Number(state.raiseTo || 0));
+  const maxRaise = Math.max(minRaise, Number(me?.bet || 0) + Number(me?.chips || 0));
+  const target = Math.min(maxRaise, Math.max(minRaise, Math.trunc(Number(raise || minRaise))));
+  const check = state.toCall === 0;
+  const cards = Array.isArray(me?.cards) ? me.cards : [];
+  const winners = showdownWinners(state);
+  const heroWon = !!(me && winners.has(me.id));
+  const heroDim = !!(winners.size && me && !heroWon);
+  const chatLabel = unreadChat ? `Chat, ${unreadChat} unread message${unreadChat === 1 ? '' : 's'}` : 'Chat';
+
+  function quickBet(fraction) {
+    if (!state.canRaise) return;
+    const call = Math.max(0, Number(state.toCall || 0));
+    const pot = Math.max(0, Number(state.pot || 0));
+    const suggested = Math.round(Number(state.currentBet || 0) + call + pot * fraction);
+    setRaise(String(Math.min(maxRaise, Math.max(minRaise, suggested))));
+  }
+
+  return <>
+    {!isSpectator && <div className={`ftp3Hero ${canAct ? 'turn' : ''} ${me?.folded ? 'folded' : ''} ${heroWon ? 'winner' : ''} ${heroDim ? 'showdownDim' : ''}`}>
+      <div className="ftp3HeroCards">{(cards.length ? cards : state.started ? ['', ''] : []).map((card, index) =>
+        <Card key={index} c={card} backAsset={cardBackFor(me)}/>)}</div>
+      {strength && state.started && !me?.folded && !showdown && <div className="ftp3Strength">{strength}</div>}
+      <div className="ftp3HeroPlaque" data-throw-player={me?.id || ''} data-bg-seat={me?.id} style={plaqueStyle(me)}>
+        <AvatarVisual player={me} className="ftp3HeroAvatar"/>
+        <div><small title={me?.name}>{me?.name || 'You'} <span>· YOU</span></small><b>{formatChips(me?.chips)}</b></div>
+        {position && <em className="ftp3Pos">{position}</em>}
+        {canTimeBank && <button type="button" className="ftp3ExtraTime"
+          title="Add 15 seconds of decision time" onClick={() => onAction('timebank')}>+15s</button>}
+        {canAct && turnLeft != null && <><em className="bgHeroSeconds">{turnLeft}s</em><TurnMeter ratio={turnRatio}/></>}
+        {heroWon && <i className="ftp3Win">+{formatChips(winners.get(me.id))}</i>}
+      </div>
+    </div>}
+
+    <section className="ftp3ActionDock" aria-label="Table controls">
+      {!state.started && (state.street === 'finished' || state.endedByHost
+        ? <div className="ftp3Watching">Game complete</div>
+        : me?.host
+          ? <div className="ftp3PregameControls">
+              <button type="button" className="ftp3Start" onClick={() => onAction('start')}>Start Game</button>
+              {showTestBot && <button type="button" className="ftp3OwnerBotControl" onClick={() => onAction('addbot')}>+ Test Bot</button>}
+            </div>
+          : <div className="ftp3Watching">Waiting for the host to start</div>)}
+
+      {state.started && isSpectator && <div className="ftp3Watching">Watching table • read only</div>}
+
+      {state.started && !isSpectator && <>
+        {muckEntry && !muckEntry.confirmed && <div className="ftp3ShowdownChoice">
+          <span><small>LOSING HAND</small><b>Show it or muck it?</b></span>
+          <button type="button" onClick={() => onAction('showhand')}>Show Hand</button>
+          <button type="button" onClick={() => onAction('muck')}>Muck</button>
+        </div>}
+        {muckEntry?.confirmed && <div className="ftp3StateNotice">HAND MUCKED</div>}
+        {shownEntry?.reason === 'voluntary' && <div className="ftp3StateNotice">HAND SHOWN</div>}
+        {rabbitAvailable && <div className="ftp3Rabbit">
+          <button type="button" onClick={() => onAction('rabbit')}>Rabbit Hunt</button>
+          <small>Reveal the board that would have run out</small>
+        </div>}
+        {rabbitRevealed && <div className="ftp3StateNotice">RABBIT RAN • HYPOTHETICAL ONLY</div>}
+        {sittingOut && <div className="ftp3Watching ftp3SittingOut">SITTING OUT • BLINDS STILL POST • YOU AUTO-FOLD</div>}
+
+        {canAct && <>
+          <div className="ftp3ActionRow" aria-busy={actionPending}>
+            <button type="button" className="fold" disabled={actionPending} onClick={() => onAction('fold')}>Fold</button>
+            <button type="button" className="call" disabled={actionPending} onClick={() => onAction(check ? 'check' : 'call')}>
+              {check ? 'Check' : 'Call'}{state.toCall > 0 && <small>{formatChips(toCall)}</small>}
+            </button>
+            {state.canRaise && <button type="button" className="raise" disabled={actionPending} onClick={() => onAction('raise', target)}>
+              Raise<small>to {formatChips(target)}</small>
+            </button>}
+            {state.canAllIn && <button type="button" className="allin" disabled={actionPending} onClick={() => onAction('allin')}>
+              All In<small>{formatChips(me.chips)}</small>
+            </button>}
+          </div>
+          {state.canRaise && <div className="ftp3RaiseRow">
+            <label className="bgBetEntry"><span>Bet size</span>
+              <input type="number" inputMode="numeric" min={minRaise} max={maxRaise} step="1"
+                value={raise ?? target} onChange={event => setRaise(event.target.value)} onBlur={() => setRaise(String(target))}/>
+            </label>
+            <input aria-label="Bet size slider" type="range" min={minRaise} max={maxRaise} step="1"
+              value={target} onChange={event => setRaise(event.target.value)}/>
+            <div>
+              <button type="button" className="ftp3Bet25" onClick={() => quickBet(.25)}>25%</button>
+              <button type="button" className="ftp3Bet50" onClick={() => quickBet(.5)}>50%</button>
+              <button type="button" className="ftp3Bet75" onClick={() => quickBet(.75)}>75%</button>
+              <button type="button" className="ftp3BetMax" onClick={() => setRaise(String(maxRaise))}>Max</button>
+            </div>
+          </div>}
+        </>}
+
+        {canQueue && <div className="ftp3PreActions">
+          <small>PRE-ACTION</small>
+          <div>{[['checkfold','Check / Fold'], ['check','Check'], ['callany','Call Any']].map(([key, label]) =>
+            <button type="button" key={key} className={preAction === key ? 'active' : ''}
+              aria-pressed={preAction === key} onClick={() => onPreAction(key)}>{label}</button>)}</div>
+        </div>}
+        {!showdown && !sittingOut && !canAct && !canQueue && <div className="ftp3Watching">Waiting for action…</div>}
+      </>}
+
+      <div className="ftp3UtilityBar">
+        {chatEnabled && <button type="button" className={`ftp3Chat ${showChat ? 'active' : ''}`} onClick={onToggleChat}
+          aria-expanded={showChat} aria-controls="chat-drawer" aria-label={chatLabel}>
+          <ChatIcon/>Chat{unreadChat > 0 ? ` (${unreadChat})` : ''}
+        </button>}
+        <button type="button" className={`ftp3HandLog ${showHistory ? 'active' : ''}`}
+          onClick={() => setShowHistory(open => !open)} aria-expanded={showHistory} aria-controls="session-drawer">
+          <LogIcon/>Hand Log
+        </button>
+      </div>
+    </section>
+  </>;
 }

@@ -9,6 +9,7 @@ function safeText(value,max=80){return String(value||'').slice(0,max)}
 function compactRecord(record={}){
  return{
   kind:record.kind,
+  listed:record.listed===true,
   code:record.code,
   hostAccountId:safeText(record.hostAccountId,160)||null,
   hostName:safeText(record.hostName,64)||null,
@@ -40,7 +41,7 @@ export class GameRegistry{
   const u=new URL(req.url);let body={};if(req.method==='POST')try{body=await req.json()}catch{}
   if(u.pathname==='/record'&&req.method==='POST'){
    const kind=cleanKind(body.kind),code=cleanCode(body.code);if(!kind||!code)return json({error:'Valid game kind and code required.'},400);
-   const existing=await this.get(kind,code),now=Date.now(),next={...(existing||{}),kind,code,hostAccountId:body.hostAccountId??existing?.hostAccountId??null,hostName:body.hostName??existing?.hostName??null,createdAt:Number(existing?.createdAt)||Number(body.createdAt)||now,lastActivityAt:Math.max(Number(existing?.lastActivityAt)||0,Number(body.lastActivityAt)||now),status:String(body.status||existing?.status||'lobby')};
+   const existing=await this.get(kind,code),now=Date.now(),next={...(existing||{}),kind,code,listed:existing?.listed===true||body.listed===true,hostAccountId:body.hostAccountId??existing?.hostAccountId??null,hostName:body.hostName??existing?.hostName??null,createdAt:Number(existing?.createdAt)||Number(body.createdAt)||now,lastActivityAt:Math.max(Number(existing?.lastActivityAt)||0,Number(body.lastActivityAt)||now),status:String(existing?.status||body.status||'lobby')};
    return json({game:await this.put(next)},existing?200:201)
   }
   if(u.pathname==='/snapshot'&&req.method==='POST'){

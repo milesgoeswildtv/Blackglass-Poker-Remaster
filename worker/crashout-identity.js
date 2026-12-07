@@ -5,6 +5,7 @@ const callbackPath = '/api/auth/crashout/callback';
 const productionCallback = 'https://blackglass-poker-remaster.afterdarklabs.workers.dev' + callbackPath;
 
 function pokerReturn(value) {
+  if (/^\/?#\/practice$/.test(String(value || ''))) return '/#/practice';
   const match = String(value || '').match(/^\/?#\/(table|tournament)\/([A-Z0-9]{6})(?:$|\?)/i);
   return match ? `/#/${match[1].toLowerCase()}/${match[2].toUpperCase()}` : '/';
 }

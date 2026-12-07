@@ -7,6 +7,7 @@ import{bootstrapPlatform}from'./platform.js';
 import{installPokerAudioUnlock}from'./poker-audio.js';
 import'./global-royal-grade.css';
 import'./telegram.css';
+import'./black-glass.css';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';
 if(!afterdarkPreview)installPokerAudioUnlock();

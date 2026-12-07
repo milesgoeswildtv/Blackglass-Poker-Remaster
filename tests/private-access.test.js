@@ -14,12 +14,10 @@ class AccountNamespace{
  idFromName(name){return String(name)}
  get(id){id=String(id);if(!this.rows.has(id)){const st=state(),env={ACCOUNTS:this};this.rows.set(id,{st,account:new PlayerAccount(st,env)})}const row=this.rows.get(id);return{fetch:(input,init)=>row.account.fetch(input instanceof Request?input:new Request(input,init))}}
 }
-class AccessNamespace{constructor(){this.registry=new AccessRegistry(state(),{})}idFromName(name){return String(name)}get(){return{fetch:(input,init)=>this.registry.fetch(input instanceof Request?input:new Request(input,init))}}}
-class GameNamespace{constructor(validCode){this.validCode=validCode}idFromName(name){return String(name)}get(id){return{fetch:async()=>String(id)===this.validCode?Response.json({ok:true}):Response.json({error:'not found'},{status:404})}}}
 async function signedSession(identity,secret){let s='';for(const b of enc.encode(JSON.stringify(identity)))s+=String.fromCharCode(b);const body=btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']),bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(body)));let raw='';for(const b of bytes)raw+=String.fromCharCode(b);const sig=btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return body+'.'+sig}
 async function cookie(identity,secret){return'ftp_account='+await signedSession({...identity,exp:Date.now()+60000},secret)}
 function post(url,body){return new Request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}
-const host={id:'host-account',provider:'network',providerId:'host-account',username:'host',displayName:'Host'};
+const host={id:'host-account',provider:'discord',providerId:'host-account',username:'host',displayName:'Host'};
 const guest={id:'guest-account',provider:'network',providerId:'guest-account',username:'guest',displayName:'Guest'};
 
 test('host keys bind to the first account and cannot be shared to another account',async()=>{
@@ -52,12 +50,20 @@ test('invite grants are account-bound and do not grant hosting',async()=>{
  assert.equal(allowed.allowed,true);assert.equal(denied.allowed,false);assert.equal(profile.account.access.canHost,false);assert.equal(profile.account.access.latestInvite.code,'ABC123');
 });
 
-test('backend gate blocks creation without host access and blocks private games without an invite',async()=>{
- const ns=new AccountNamespace(),secret='access-gate-secret',env={ACCOUNTS:ns,AUTH_SECRET:secret};await accountRequest(env,guest,'/sync');const c=await cookie(guest,secret);
- let gated=await gatePokerRequest(new Request('https://crashout.test/api/tables',{method:'POST',headers:{cookie:c,'content-type':'application/json'},body:JSON.stringify({startingChips:2500,blindMinutes:10})}),env);assert.equal(gated.response.status,403);
- gated=await gatePokerRequest(new Request('https://crashout.test/api/tables/ABC123',{headers:{cookie:c}}),env);assert.equal(gated.response.status,403);
- await accountRequest(env,guest,'/access/invite-grant',{kind:'table',code:'ABC123',source:'code'});
- gated=await gatePokerRequest(new Request('https://crashout.test/api/tables/ABC123',{headers:{cookie:c}}),env);assert.equal(gated.response,null);
+test('Network players can enter hosted games without an invite grant, but cannot create one without the pass',async()=>{
+ const ns=new AccountNamespace(),secret='access-gate-secret',env={ACCOUNTS:ns,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'a'.repeat(32)};
+ await accountRequest(env,guest,'/sync');
+ const c=await cookie(guest,secret),originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({host_access:false});
+ try{
+  const gated=await gatePokerRequest(new Request('https://crashout.test/api/tables',{method:'POST',headers:{cookie:c},body:'{}'}),env);
+  assert.equal(gated.response.status,403);
+  for(const path of ['/api/tables/ABC123','/api/tournaments/ABC123']){
+   const joined=await gatePokerRequest(new Request('https://crashout.test'+path+'/join',{method:'POST',headers:{cookie:c},body:'{}'}),env);
+   assert.equal(joined.response,null);
+   assert.equal((await joined.request.json()).accountId,guest.id);
+  }
+ }finally{globalThis.fetch=originalFetch}
 });
 
 test('authenticated game entry carries the player avatar into the table payload',async()=>{
@@ -67,14 +73,38 @@ test('authenticated game entry carries the player avatar into the table payload'
  assert.equal(gated.response,null);const body=await gated.request.json();assert.equal(body.name,'Guest');assert.equal(body.accountId,'guest-account');assert.equal(body.avatarUrl,'https://cdn.example.test/guest.png');
 });
 
-test('successful one-time host creation consumes the credit and grants access to the created game',async()=>{
- const ns=new AccountNamespace(),secret='host-finalize-secret',env={ACCOUNTS:ns,AUTH_SECRET:secret};await accountRequest(env,host,'/sync');await accountRequest(env,host,'/access/host-grant',{keyId:'create-key',type:'one-time'});const c=await cookie(host,secret);
- const request=new Request('https://crashout.test/api/tables',{method:'POST',headers:{cookie:c,'content-type':'application/json'},body:JSON.stringify({startingChips:2500,blindMinutes:10})}),gated=await gatePokerRequest(request,env);assert.equal(gated.response,null);assert.ok(gated.hostReservationId);
- const response=new Response(JSON.stringify({code:'NEW123',token:'seat-token'}),{status:200,headers:{'content-type':'application/json'}});await finalizeHostedGame(env,gated,response);
- const profile=await accountRequest(env,host,'/profile');assert.equal(profile.account.access.hostCredits,0);assert.equal(profile.account.access.canHost,false);assert.equal(profile.account.access.latestInvite.code,'NEW123');
- const check=await accountRequest(env,host,'/access/invite-check',{kind:'table',code:'NEW123'});assert.equal(check.allowed,true);
+test('Network host purchase enables both types of game creation and records a listed lobby',async()=>{
+ const ns=new AccountNamespace(),secret='host-finalize-secret',records=[];
+ const env={ACCOUNTS:ns,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'a'.repeat(32),
+  GAME_REGISTRY:{idFromName:name=>name,get:()=>({fetch:async request=>{
+   records.push(await request.json());return Response.json({ok:true});
+  }})}};
+ await accountRequest(env,guest,'/sync');
+ const ck=await cookie(guest,secret),originalFetch=globalThis.fetch;
+ let entitled=true;
+ globalThis.fetch=async(url,options)=>{
+  assert.match(String(url),/poker-host-access$/);
+  assert.equal(JSON.parse(options.body).user_id,guest.providerId);
+  return Response.json({host_access:entitled});
+ };
+ try{
+  for(const [resource,kind] of [['tables','table'],['tournaments','tournament']]){
+   const gated=await gatePokerRequest(new Request('https://crashout.test/api/'+resource,
+    {method:'POST',headers:{cookie:ck},body:JSON.stringify({hostName:'Untrusted name'})}),env);
+   assert.equal(gated.response,null);
+   assert.equal(gated.hostKind,kind);
+   const {hostName,accountId}=await gated.request.json();
+   assert.equal(hostName,guest.displayName);
+   assert.equal(accountId,guest.id);
+   await finalizeHostedGame(env,gated,Response.json({code:'NEW123',token:'seat-token'}));
+  }
+  assert.deepEqual(records.map(({kind,listed})=>[kind,listed]),[['table',true],['tournament',true]]);
+  entitled=false;
+  const denied=await gatePokerRequest(new Request('https://crashout.test/api/tables',
+   {method:'POST',headers:{cookie:ck},body:'{}'}),env);
+  assert.equal(denied.response.status,403);
+ }finally{globalThis.fetch=originalFetch}
 });
-
 
 test('simultaneous redemption cannot bind one host key to two accounts',async()=>{
  const registry=new AccessRegistry(state(),{}),generated=await registry.fetch(post('https://access.internal/admin/generate',{type:'one-time',count:1})),g=await generated.json(),key=g.keys[0].key;
@@ -90,17 +120,8 @@ test('simultaneous create reservations cannot spend one host credit twice',async
 });
 
 
-test('public access API issues a key ticket and links the redeemed key to the logged-in account',async()=>{
- const accounts=new AccountNamespace(),access=new AccessNamespace(),secret='public-access-secret',admin='admin-secret',env={ACCOUNTS:accounts,ACCESS_REGISTRY:access,AUTH_SECRET:secret,ACCESS_ADMIN_SECRET:admin};await accountRequest(env,host,'/sync');
- let response=await handleAccessApi(new Request('https://crashout.test/api/access/admin/keys',{method:'POST',headers:{authorization:'Bearer '+admin,'content-type':'application/json'},body:JSON.stringify({type:'one-time',count:1})}),env),body=await response.json();assert.equal(response.status,201);const rawKey=body.keys[0].key;
- response=await handleAccessApi(post('https://crashout.test/api/access/key/prepare',{key:rawKey}),env);body=await response.json();assert.equal(response.status,200);assert.equal(body.requiresLogin,true);const ticketCookie=(response.headers.get('set-cookie')||'').split(';')[0];assert.match(ticketCookie,/^ftp_host_key_ticket=/);
- const accountCookie=await cookie(host,secret);response=await handleAccessApi(new Request('https://crashout.test/api/access/key/redeem',{method:'POST',headers:{cookie:accountCookie+'; '+ticketCookie}}),env);body=await response.json();assert.equal(response.status,200);assert.equal(body.redeemed,true);assert.equal(body.type,'one-time');
- const profile=await accountRequest(env,host,'/profile');assert.equal(profile.account.access.hostCredits,1);assert.equal(profile.account.access.canHost,true);
-});
-
-test('public invite API validates a real game and links only that game to the account',async()=>{
- const accounts=new AccountNamespace(),access=new AccessNamespace(),secret='invite-api-secret',env={ACCOUNTS:accounts,ACCESS_REGISTRY:access,AUTH_SECRET:secret,TABLES:new GameNamespace('TAB123'),TOURNAMENTS:new GameNamespace('NONE00')};await accountRequest(env,guest,'/sync');
- let response=await handleAccessApi(post('https://crashout.test/api/access/invite/validate',{code:'TAB123'}),env),body=await response.json();assert.equal(response.status,200);assert.equal(body.kind,'table');assert.equal(body.code,'TAB123');
- const c=await cookie(guest,secret);response=await handleAccessApi(new Request('https://crashout.test/api/access/invite/claim',{method:'POST',headers:{cookie:c,'content-type':'application/json'},body:JSON.stringify({code:'TAB123',kind:'table'})}),env);body=await response.json();assert.equal(response.status,200);assert.equal(body.access.latestInvite.code,'TAB123');
- const profile=await accountRequest(env,guest,'/profile');assert.equal(profile.account.access.canHost,false);assert.equal(profile.account.access.latestInvite.code,'TAB123');
+test('retired invite and host-key endpoints stay closed on the hosted site',async()=>{
+ for(const path of ['/api/access/key/prepare','/api/access/key/redeem','/api/access/invite/validate','/api/access/invite/claim']){
+  assert.equal((await handleAccessApi(post('https://crashout.test'+path,{}),{LOCAL_AUTH_FIXTURES:'true'})).status,404);
+ }
 });

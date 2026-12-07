@@ -4,10 +4,15 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const approved = {
+  'src/black-glass.css': '74f51377ddc5ff7a6f40ab1f50b68baa0ef0b652',
   'src/home.css': '395fdc1e2b69feeb20a8369e34e5b6356be414ea',
   'src/private-access.css': '11d02619b4505939dab2b5c9a648c7863684fb2d'
 };
 const requiredAssets = {
+  'assets/black-glass/cards/obsidian.svg': 'b6c47ef9950451485d64429ddbb378e7e8531053',
+  'assets/black-glass/environments/club-room.webp': '2c3fcde381caab280d6872b23f1f3695f1a153c1',
+  'assets/black-glass/tables/gunmetal-landscape.webp': '19f77c16f87f636d4d6603513254b5e01bef0d7b',
+  'assets/black-glass/tables/gunmetal-portrait.webp': '3afaa477f28eb8f626c904d85ada4caa6dc1c458',
   'assets/remaster/entry-gate/CRASHOUT_APPROVED_ENTRY_GATE_REFERENCE.PNG': 'f1ab9556f9afa424f43f00547283496703383cb3',
   'assets/remaster/entry-gate/CRASHOUT_DESKTOP_BG.PNG': '2c81b8717e4dc4fbf878392d7266583a296a8053',
   'assets/remaster/entry-gate/CRASHOUT_INFO_BAR_2.PNG': 'df82eb64b282d04b6413ed16257dce0952b8f2b2',
@@ -89,7 +94,7 @@ if (!html.includes('assets/index-') || !html.includes('.js') || !html.includes('
 
 const manifest = {
   application: 'Crashout Poker',
-  presentation: 'Version 300 approved visual baseline',
+  presentation: 'Black Glass with version 300 source assets',
   sourceRef: process.env.BLACKGLASS_SOURCE_REF || 'unknown',
   sourceSha: process.env.BLACKGLASS_SOURCE_SHA || 'unknown',
   workflowRunId: process.env.GITHUB_RUN_ID || 'local',
@@ -97,4 +102,4 @@ const manifest = {
   assets: assetRecords
 };
 await writeFile(join(root, 'dist/BLACKGLASS_BUILD.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`Verified version 300 visual baseline: ${assetRecords.length} exact approved image assets; source ${manifest.sourceSha}`);
+console.log(`Verified Black Glass and version 300 assets: ${assetRecords.length} exact approved image assets; source ${manifest.sourceSha}`);

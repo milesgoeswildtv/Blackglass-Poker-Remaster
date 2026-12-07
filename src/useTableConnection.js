@@ -1,6 +1,6 @@
 import{useCallback,useEffect,useRef,useState}from'react';
 export function useTableConnection(code,token,kind='table'){
- const[state,setState]=useState(null),[error,setError]=useState(''),[realtime,setRealtime]=useState('connecting'),[expired,setExpired]=useState(false),[throwables,setThrowables]=useState([]),throwSeen=useRef(new Set()),base=kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;
+ const[state,setState]=useState(null),[error,setError]=useState(''),[realtime,setRealtime]=useState('connecting'),[expired,setExpired]=useState(false),[throwables,setThrowables]=useState([]),throwSeen=useRef(new Set()),base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;
  const acceptState=useCallback(next=>{setState(next)},[]);
  const acceptThrowable=useCallback(event=>{if(!event?.id||!event?.throwableId||!event?.senderId||!event?.targetId)return;const seen=throwSeen.current;if(seen.has(event.id))return;seen.add(event.id);while(seen.size>120)seen.delete(seen.values().next().value);setThrowables(current=>[...current,event].slice(-18))},[]);
  const load=useCallback(async()=>{try{const r=await fetch(`${base}?token=${encodeURIComponent(token)}`,{cache:'no-store'}),j=await r.json();if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return null}if(r.ok){acceptState(j);setError('');return j}setError(j.error||'Table not found.')}catch{setError('Connection interrupted. Reconnecting…')}return null},[base,token,acceptState]);

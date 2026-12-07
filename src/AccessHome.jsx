@@ -1,25 +1,74 @@
-import React,{useEffect,useState}from'react';
-import'./private-access.css';
+import React, { useEffect, useState } from 'react';
 
-function cleanInvite(value=''){return String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}
+export const NETWORK_BASE = 'https://crashout-network.pages.dev';
+export const NETWORK_HOST_STORE = `${NETWORK_BASE}/#shop/poker`;
 
-export default function AccessHome({account,authLoading,authError,telegram,name,onRefresh,onCreate,onJoin,onShop}){
- const[choice,setChoice]=useState(''),[value,setValue]=useState(''),[pending,setPending]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[upgrade,setUpgrade]=useState(false);
- const access=account?.account?.access||{},canHost=!!access.canHost,invite=access.latestInvite||access.invites?.[0]||null,hasAccess=canHost||!!invite,hostCredits=Number(access.hostCredits||0),hostFlavor=access.permanentHost?'Permanent Host':hostCredits+' Host Credit'+(hostCredits===1?'':'s')+' Available';
+export function networkSignIn(next = '') {
+  return '/api/auth/crashout/start' + (next ? `?next=${encodeURIComponent(next)}` : '');
+}
 
- useEffect(()=>{if(!account)return;let alive=true;(async()=>{let changed=false;try{const r=await fetch('/api/access/key/redeem',{method:'POST'}),j=await r.json();if(r.ok&&j.redeemed)changed=true;else if(!r.ok&&j.error&&alive)setError(j.error)}catch{}try{const raw=sessionStorage.getItem('crashout_pending_invite');if(raw){sessionStorage.removeItem('crashout_pending_invite');const claim=JSON.parse(raw),r=await fetch('/api/access/invite/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(claim)}),j=await r.json();if(r.ok)changed=true;else if(j.error&&alive)setError(j.error)}}catch{}if(changed&&alive)await onRefresh?.()})();return()=>{alive=false}},[account?.canonicalAccountId]);
+function HostedGames() {
+  const [games, setGames] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [refresh, setRefresh] = useState(0);
 
- async function submitKey(){
-  if(!value.trim())return setError('Enter your host key.');setBusy(true);setError('');
-  try{const r=await fetch('/api/access/key/prepare',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:value.trim()})}),j=await r.json();if(!r.ok)return setError(j.error||'That host key could not be verified.');setValue('');if(j.redeemed){setUpgrade(false);setChoice('');await onRefresh?.()}else setPending({type:'key'})}catch{setError('Host key verification could not reach Crashout Poker.')}finally{setBusy(false)}
- }
- async function submitInvite(){
-  const code=cleanInvite(value);if(code.length!==6)return setError('Enter the six-character invite code.');setBusy(true);setError('');
-  try{const vr=await fetch('/api/access/invite/validate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})}),v=await vr.json();if(!vr.ok)return setError(v.error||'That invite code could not be found.');setValue('');if(account){const cr=await fetch('/api/access/invite/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:v.kind,code:v.code,source:'code'})}),c=await cr.json();if(!cr.ok)return setError(c.error||'That invitation could not be linked.');setChoice('');await onRefresh?.()}else{sessionStorage.setItem('crashout_pending_invite',JSON.stringify({kind:v.kind,code:v.code,source:'code'}));setPending({type:'invite',kind:v.kind,code:v.code})}}catch{setError('Invite verification could not reach Crashout Poker.')}finally{setBusy(false)}
- }
- if(authLoading)return <div className="accountLoading">Checking private access…</div>;
- if(pending)return <div className="privateLoginStep"><span className="entryEyebrow">ACCESS VERIFIED</span><h2>Now link your account.</h2><p>{pending.type==='key'?'This host key will be linked to the account you use next. Once linked, it cannot grant access to another account':'Your private invitation is ready. Log in and it will be attached to your Crashout Poker account.'}</p><a className="discordLogin" href="/api/auth/crashout/start">Sign in with CrashØut Network</a><button className="accessBack" onClick={()=>{setPending(null);setChoice('');setError('')}}>Use a different code</button>{error&&<small className="authError">{error}</small>}</div>;
- if(!hasAccess||upgrade)return <div className="privateGate"><span className="entryEyebrow">PRIVATE ACCESS ONLY</span><h2>{upgrade?(choice==='invite'?'Enter an invite code.':'Enter a host key.'):'You need an invite.'}</h2><p>{upgrade?(choice==='invite'?'Link another private table or tournament to this Crashout account.':'A new one-time or permanent host key will be linked to this Crashout account.'):'Crashout Poker is private Hold’em. Enter a host key or the invite code for the game you were sent.'}</p>{!upgrade&&<div className="privateGateChoices"><button className={choice==='key'?'active':''} onClick={()=>{setChoice('key');setValue('');setError('')}}><b>ENTER KEY</b><small>Host a private table or tournament</small></button><button className={choice==='invite'?'active':''} onClick={()=>{setChoice('invite');setValue('');setError('')}}><b>ENTER INVITE CODE</b><small>Open the private game you were invited to</small></button></div>}{choice&&<div className="privateCodeEntry"><label>{choice==='key'?'HOST ACCESS KEY':'PRIVATE INVITE CODE'}</label><input value={value} onChange={e=>setValue(choice==='invite'?cleanInvite(e.target.value):e.target.value.toUpperCase())} placeholder={choice==='key'?'CRASH-XXXXX-XXXXX-XXXXX-XXXXX':'ABC123'} autoCapitalize="characters" autoCorrect="off"/><button disabled={busy} onClick={choice==='key'?submitKey:submitInvite}>{busy?'VERIFYING…':choice==='key'?'VERIFY KEY':'VERIFY INVITE'}</button></div>}{!account&&<a className="discordLogin" href="/api/auth/crashout/start">Sign in or sign up with CrashØut Network</a>}{account&&<small className="privateSignedIn">Signed in as {name}. Valid access will be linked to this account.</small>}{upgrade&&<button className="accessBack" onClick={()=>{setUpgrade(false);setChoice('');setError('')}}>Back to my private game</button>}{(error||authError)&&<small className="authError">{error||authError}</small>}</div>;
- if(canHost)return <><div className="homeHostBoard" aria-label="Crashout Poker home actions"><div className="homeHostIdentity"><span>HOST ACCESS</span><strong title={name}>{name}</strong><small>{hostFlavor}</small></div><div className="homePlayPair"><button type="button" className="homeAction homeActionPrimary" onClick={onCreate}><small>OPEN A ROOM</small><b>CREATE GAME</b><span>Quick Table or Tournament</span></button><button type="button" className="homeAction homeActionPrimary" onClick={onJoin}><small>USE A CODE</small><b>JOIN GAME</b><span>Six-character private game code</span></button></div><button type="button" className="homeAction homeActionShop" onClick={onShop}><span className="homeActionIndex">03</span><span><small>COSMETICS + BOOSTERS</small><b>BOOSTER SHOP</b></span><em>OPEN →</em></button></div></>;
- return <><span className="entryEyebrow">PRIVATE INVITE</span><h2>{name}</h2><p>You&apos;re cleared for {invite.kind==='tournament'?'Tournament':'Table'} {invite.code}. Your invitation is linked to this account.</p><div className="entryActions privatePlayerActions"><button onClick={()=>{location.hash='#/'+invite.kind+'/'+invite.code}}>Go To My {invite.kind==='tournament'?'Tournament':'Table'}<small>{invite.code} • private access</small></button></div><button className="shopLaunch" onClick={onShop}><span>{telegram?'⭐':'♠'}</span><b>Booster Shop</b><small>{telegram?'Pay securely with Telegram Stars':'Cosmetics, packs & Triple Threat bundle'}</small><em>›</em></button><div className="accessUpgradeRow"><button className="accessUpgrade" onClick={()=>{setUpgrade(true);setChoice('invite');setValue('');setError('')}}>Enter another invite code</button><button className="accessUpgrade" onClick={()=>{setUpgrade(true);setChoice('key');setValue('');setError('')}}>Have a host key? Enter it here</button></div></>
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/hosted-games', { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok) throw new Error('Lobby unavailable.');
+      const result = await response.json();
+      setGames(result.games);
+      setStatus('ready');
+    }).catch(() => {
+      if (!controller.signal.aborted) setStatus('error');
+    });
+    return () => controller.abort();
+  }, [refresh]);
+
+  return <section className="bgHostedGames" aria-label="Hosted games">
+    <header><h2>Hosted games</h2>
+      <button type="button" onClick={() => { setStatus('loading'); setRefresh(current => current + 1); }}
+        disabled={status === 'loading'}>Refresh</button>
+    </header>
+    {status === 'loading' && <p role="status">Finding open seats…</p>}
+    {status === 'error' && <p role="status">Hosted games could not be loaded.</p>}
+    {status === 'ready' && (games.length ? <ul>{games.map(game =>
+      <li key={`${game.kind}-${game.code}`}>
+        <a href={`#/${game.kind}/${game.code}`}>
+          <span><b>{game.host}</b><small>{game.kind === 'tournament' ? 'Tournament' : 'Quick table'}</small></span>
+          <span>{game.seated}{game.capacity ? ` / ${game.capacity}` : ' seated'} <b>Join →</b></span>
+        </a>
+      </li>
+    )}</ul> : <p>No hosted games are open right now.</p>)}
+  </section>;
+}
+
+export default function AccessHome({ account, authLoading, authError, onCreate, onShop }) {
+  const callback = new URLSearchParams(location.search).get('network');
+  const callbackMessage = {
+    cancelled: 'Sign-in was cancelled.',
+    expired: 'The sign-in request expired. Try again.',
+    failed: 'CrashØut NetwØrk could not complete sign-in. Try again.'
+  }[callback];
+
+  if (authLoading) return <p className="accountLoading" role="status">Checking your Network session…</p>;
+  if (!account) return <section className="bgNetworkEntry">
+    <h2>Take a seat.</h2>
+    <p>Use your CrashØut NetwØrk account to play. Sign in or create an account there and return to PØker.</p>
+    {(authError || callbackMessage) && <p className="authError" role="status">{authError || callbackMessage}</p>}
+    <a className="bgEntryPrimary" href={networkSignIn()}>Continue to CrashØut NetwØrk <span aria-hidden="true">→</span></a>
+  </section>;
+
+  return <div className="homeHostBoard bgNetworkLobby">
+    <div className="bgLobbyActions">
+      <a className="bgEntryPrimary" href="#/practice">Play bots <span aria-hidden="true">→</span></a>
+      {account.hostAccess === true
+        ? <button type="button" className="bgEntrySecondary" onClick={onCreate}>Create game</button>
+        : account.hostAccess === null
+          ? <p role="status">Host access could not be checked.</p>
+          : <a className="bgEntrySecondary" href={NETWORK_HOST_STORE}>Get permanent host access <b>$25</b></a>}
+    </div>
+    <HostedGames/>
+    <button type="button" className="bgEntrySecondary" onClick={onShop}>Booster shop</button>
+  </div>;
 }
