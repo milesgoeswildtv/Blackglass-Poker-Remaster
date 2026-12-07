@@ -270,41 +270,25 @@ test('a free account can enter practice or reach the account-bound host pass', a
 });
 
 
-test('version 300 approved visual assets are actually wired and served', async ({ page }) => {
+test('Black Glass is wired into the entry and lobby and approved assets are served', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHome(page);
-  const home = await page.evaluate(() => {
-    const shell = document.querySelector('.homeShell');
-    const pseudo = getComputedStyle(shell, '::before').backgroundImage;
-    const identity = getComputedStyle(document.querySelector('.homeIdentityTicket')).backgroundImage;
-    const actions = [...document.querySelectorAll('.homeActionPrimary')].map(el => getComputedStyle(el).backgroundImage);
-    const shop = getComputedStyle(document.querySelector('.homeActionShop')).backgroundImage;
-    const logo = getComputedStyle(document.querySelector('.homeBrand h1')).backgroundImage;
-    return { pseudo, identity, actions, shop, logo };
-  });
-  expect(home.pseudo).toContain('/assets/remaster/homescreen/CRASHOUT_DESKTOP_BG.PNG');
-  expect(home.identity).toContain('/assets/remaster/homescreen/CRASHOUT_PLAYER_IDENTITY.PNG');
-  expect(home.actions[0]).toContain('/assets/remaster/homescreen/CRASHOUT_CREATE_GAME_PANEL.PNG');
-  expect(home.actions[1]).toContain('/assets/remaster/homescreen/CRASHOUT_JOIN_GAME_PANEL.PNG');
-  expect(home.shop).toContain('/assets/remaster/homescreen/CRASHOUT_BOOSTER_PANEL.PNG');
-  expect(home.logo).toContain('/assets/remaster/entry-gate/CRASHOUT_LOGO.PNG');
+  const room = () => page.locator('.homeShell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage);
+  expect(await room()).toContain('/assets/black-glass/environments/club-room.webp');
+  await expect(page.getByRole('link',{name:/Play bots/})).toBeVisible();
+  await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible();
 
   const entryUnexpected = await mockEntryGateApis(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /ENTER KEY/i })).toBeVisible();
-  await page.getByRole('button', { name: /ENTER KEY/i }).click();
-  const gate = await page.evaluate(() => ({
-    background: getComputedStyle(document.querySelector('.homeShell'), '::before').backgroundImage,
-    action: getComputedStyle(document.querySelector('.privateGateChoices button')).backgroundImage,
-    input: getComputedStyle(document.querySelector('.privateCodeEntry input')).backgroundImage
-  }));
-  expect(gate.background).toContain('/assets/remaster/entry-gate/CRASHOUT_MOBILE_BG.PNG');
-  expect(gate.action).toContain('/assets/remaster/entry-gate/CRASHOUT_PRIMARY_ACTION.PNG');
-  expect(gate.input).toContain('/assets/remaster/entry-gate/CRASHOUT_INPUT_FIELD.PNG');
+  await expect(page.getByRole('link',{name:/Continue to CrashØut NetwØrk/i})).toBeVisible();
+  expect(await room()).toContain('/assets/black-glass/environments/club-room.webp');
   expect(entryUnexpected).toEqual([]);
 
   const assetPaths = [
+    '/assets/black-glass/environments/club-room.webp',
+    '/assets/black-glass/tables/gunmetal-landscape.webp',
+    '/assets/black-glass/tables/gunmetal-portrait.webp',
     '/assets/remaster/entry-gate/CRASHOUT_APPROVED_ENTRY_GATE_REFERENCE.PNG',
     '/assets/remaster/entry-gate/CRASHOUT_DESKTOP_BG.PNG',
     '/assets/remaster/entry-gate/CRASHOUT_INFO_BAR_2.PNG',
