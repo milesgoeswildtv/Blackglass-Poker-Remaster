@@ -5,9 +5,10 @@ const evidenceDir = 'artifacts/browser-qa-internal';
 
 function accountFixture(displayName = 'Miles QA') {
   return {
+    hostAccess: true,
     canonicalAccountId: 'blackglass-qa-account',
     identity: {
-      provider: 'discord',
+      provider: 'network',
       displayName,
       username: 'blackglassqa',
       avatarUrl: ''
@@ -80,17 +81,23 @@ async function mockApis(page, displayName = 'Miles QA') {
     if (path === '/api/shop/catalog') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(catalogFixture) });
     }
-    if (path === '/api/access/key/redeem') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ redeemed: false }) });
+    if(path==='/api/hosted-games'){
+      return route.fulfill({json:{games:[{kind:'table',code:'NEW123',host:'QA Host',seated:1,capacity:9}]}});
+    }
+    if(path==='/api/tables/NEW123/recover'){
+      return route.fulfill({status:404,json:{error:'No prior seat'}});
+    }
+    if(path==='/api/tables/NEW123'){
+      return route.fulfill({json:{code:'NEW123',started:false,players:[{name:'QA Host'}]}});
+    }
+    if(path==='/api/tables/NEW123/join'){
+      return route.fulfill({status:400,json:{error:'QA stop after join wiring check'}});
     }
     if (path === '/api/account/equip') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(accountFixture(displayName).account) });
     }
     if (path === '/api/account/notifications') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ account: accountFixture(displayName).account }) });
-    }
-    if (path === '/api/access/invite/claim') {
-      return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'BLACKGLASS QA stop after wiring check' }) });
     }
     if (path === '/api/tables' || path === '/api/tournaments') {
       return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'BLACKGLASS QA stop after wiring check' }) });
@@ -109,7 +116,7 @@ async function mockApis(page, displayName = 'Miles QA') {
 async function openHome(page, { displayName = 'Miles QA', url = '/' } = {}) {
   const observed = await mockApis(page, displayName);
   await page.goto(url);
-  await expect(page.getByRole('heading', { name: 'CRASHOUT POKER' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'BLACK GLASS PØKER' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return observed;
 }
@@ -123,29 +130,13 @@ test.beforeEach(async () => {
   await fs.mkdir(evidenceDir, { recursive: true });
 });
 
-test('Join real body, six-character semantics and both action wiring paths survive', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 760 });
-  const observed = await openHome(page);
-  await page.getByRole('button', { name: /JOIN GAME/i }).click();
-  const dialog = page.getByRole('dialog', { name: /Got a code/i });
-  await expect(dialog).toBeVisible();
-
-  const input = dialog.locator('input').first();
-  await expect(input).toHaveAttribute('maxlength', '6');
-  await input.fill('ab-cd');
-  await expect(input).toHaveValue('ABCD');
-  await expect(dialog.getByRole('button', { name: /Join Tournament/i })).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: /Join Quick Table/i })).toBeDisabled();
-
-  await input.fill('ab12cd');
-  await expect(input).toHaveValue('AB12CD');
-  await dialog.getByRole('button', { name: /Join Quick Table/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/access/invite/claim' && x.body.includes('"kind":"table"') && x.body.includes('"code":"AB12CD"'))).toBeTruthy();
-
-  await dialog.getByRole('button', { name: /Join Tournament/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/access/invite/claim' && x.body.includes('"kind":"tournament"') && x.body.includes('"code":"AB12CD"'))).toBeTruthy();
-
-  await shot(page, 'internal-join-desktop');
+test('hosted room uses the existing seat action without claiming an invite', async ({page})=>{
+  const observed=await openHome(page);
+  await page.getByRole('link',{name:/QA Host/}).click();
+  await page.getByRole('button',{name:'Take a seat',exact:true}).click();
+  await expect(page.getByText('QA stop after join wiring check')).toBeVisible();
+  expect(observed.some(request=>request.path==='/api/tables/NEW123/join')).toBe(true);
+  expect(observed.some(request=>request.path.includes('/api/access/'))).toBe(false);
 });
 
 test('Create retains presets, custom fields, toggles and both create action payload paths', async ({ page }) => {
@@ -187,7 +178,7 @@ test('Profile drawer retains account sections, Purchase History and refund-confi
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText('Lifetime Stats');
   await expect(drawer).toContainText('Booster Loadout');
-  await expect(drawer).toContainText('Connected Accounts');
+  await expect(drawer).toContainText('CrashØut NetwØrk account');
   await expect(drawer).toContainText('Telegram Notifications');
   await expect(drawer).toContainText('Purchases');
   await expect(drawer).toContainText('AshesToAshesAndBackAgain');
@@ -251,7 +242,7 @@ test('Engine Why/Audit local-state navigation and close semantics survive', asyn
 
 for (const [surface, open] of [
   ['create', async page => page.getByRole('button', { name: /CREATE GAME/i }).click()],
-  ['join', async page => page.getByRole('button', { name: /JOIN GAME/i }).click()],
+  ['hosted-games', async page => expect(page.getByRole('link',{name:/QA Host/})).toBeVisible()],
   ['profile', async page => page.getByRole('button', { name: /Open player profile/i }).click()],
   ['shop', async page => page.getByRole('button', { name: /BOOSTER SHOP/i }).click()],
   ['engine', async page => page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click()]
@@ -278,8 +269,7 @@ test('Create remains usable under independent short-height pressure', async ({ p
 test('focus-visible survives on converged internal controls', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await openHome(page);
-  await page.getByRole('button', { name: /JOIN GAME/i }).click();
-  const input = page.getByRole('dialog', { name: /Got a code/i }).locator('input').first();
+  const input = page.getByRole('link',{name:/QA Host/});
   await input.focus();
   await expect(input).toBeFocused();
   const focus = await input.evaluate(el => {
@@ -292,9 +282,9 @@ test('focus-visible survives on converged internal controls', async ({ page }) =
     };
   });
   expect(focus.outlineStyle).not.toBe('none');
-  expect(focus.outlineColor).toBe('rgb(242, 196, 95)');
+  expect(focus.outlineColor).toBe('rgb(181, 255, 54)');
   expect(focus.outlineWidth).toBe('2px');
-  expect(focus.outlineOffset).toBe('2px');
+  expect(focus.outlineOffset).toBe('3px');
   await shot(page, 'internal-focus-visible');
 });
 
@@ -309,31 +299,15 @@ function overlaps(a, b, gap = 0) {
   return !(a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x || a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y);
 }
 
-test('Join body has non-colliding code help and stacked actions at desktop and compact width', async ({ page }) => {
-  for (const viewport of [{ width: 1100, height: 760 }, { width: 390, height: 844 }]) {
+test('the hosted directory links remain usable on desktop and portrait',async({page})=>{
+  await openHome(page);
+  for(const viewport of [{width:1100,height:760},{width:390,height:844}]){
     await page.setViewportSize(viewport);
-    await openHome(page);
-    await page.getByRole('button', { name: /JOIN GAME/i }).click();
-    const dialog = page.getByRole('dialog', { name: /Got a code/i });
-    const input = dialog.locator('.homeJoinCode input');
-    const help = dialog.locator('.homeJoinCode small');
-    const tournament = dialog.locator('.homeJoinTournament');
-    const quick = dialog.locator('.homeJoinQuick');
-
-    const modalBox = await rect(dialog);
-    const inputBox = await rect(input);
-    const helpBox = await rect(help);
-    const tournamentBox = await rect(tournament);
-    const quickBox = await rect(quick);
-
-    expect(inputBox.width).toBeGreaterThanOrEqual(modalBox.width * 0.75);
-    expect(helpBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height + 3);
-    expect(tournamentBox.width).toBeGreaterThanOrEqual(modalBox.width * 0.75);
-    expect(quickBox.width).toBeGreaterThanOrEqual(modalBox.width * 0.75);
-    expect(quickBox.y).toBeGreaterThanOrEqual(tournamentBox.y + tournamentBox.height + 7);
-    expect(overlaps(tournamentBox, quickBox)).toBeFalsy();
-
-    await dialog.getByLabel('Close join game').click();
+    const link=page.getByRole('link',{name:/QA Host/});
+    await expect(link).toBeVisible();
+    const box=await rect(link);
+    expect(box.width).toBeGreaterThan(155);
+    expect(box.height).toBeGreaterThanOrEqual(44);
   }
 });
 

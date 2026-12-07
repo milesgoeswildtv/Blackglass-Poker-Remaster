@@ -57,7 +57,8 @@ class PokerAudio{
   this.telegramBusy=false;
   this.telegramPrimed=false;
   this.muted=storageGet('crashout_sfx_muted','0')==='1';
-  this.volume=clamp(Number(storageGet('crashout_sfx_volume','0.82'))||0.82,0,1);
+  const savedVolume=Number(storageGet('crashout_sfx_volume','0.82'));
+  this.volume=Number.isFinite(savedVolume)?clamp(savedVolume,0,1):0.82;
  }
  ensureTelegramMedia(){
   if(!IS_TELEGRAM||typeof Audio==='undefined')return null;

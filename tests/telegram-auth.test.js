@@ -33,8 +33,11 @@ test('Telegram auth route exchanges verified init data for the normal Full Tilt 
  const{env,response,cookie}=await telegramSession({start_param:'tournament_ABC123'});assert.equal(response.status,200);const body=await response.json();assert.equal(body.identity.provider,'telegram');assert.equal(body.identity.id,'telegram:777');assert.equal(body.startParam,'tournament_ABC123');assert.match(cookie,/^ftp_account=/);const identity=await authenticatedIdentity(new Request('http://127.0.0.1/api/auth/me',{headers:{cookie}}),env);assert.equal(identity?.id,'telegram:777');assert.equal(identity?.displayName,'Kayla');
 });
 
-test('Telegram host sessions pass the same private poker gate and inject verified identity',async()=>{
- const{env,cookie}=await telegramSession({id:888,first_name:'Mikey',username:'mikey'}),identity={id:'telegram:888',provider:'telegram',providerId:'888',username:'mikey',displayName:'Mikey'};env.ACCOUNTS=new AccountNamespace();await accountRequest(env,identity,'/sync');await accountRequest(env,identity,'/access/host-grant',{keyId:'telegram-permanent',type:'permanent'});const request=new Request('http://127.0.0.1/api/tables',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({hostName:'forged-browser-name',startingChips:2500,blindMinutes:10})}),gated=await gatePokerRequest(request,env);assert.equal(gated.response,null);assert.equal(gated.identity?.id,'telegram:888');assert.equal(gated.hostKind,'table');const body=await gated.request.json();assert.equal(body.hostName,'Mikey');assert.equal(body.accountId,'telegram:888');assert.equal(body.cosmetic,'default');
+test('a legacy provider session cannot use the Network host entitlement',async()=>{
+ const {env,cookie}=await telegramSession();
+ const request=new Request('http://127.0.0.1/api/tables',{method:'POST',headers:{cookie},body:'{}'});
+ const gated=await gatePokerRequest(request,env);
+ assert.equal(gated.response.status,403);
 });
 
 test('Telegram player can begin a Discord linking OAuth flow without replacing the Telegram session',async()=>{
