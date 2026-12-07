@@ -9,9 +9,33 @@ test('websocket upgrade responses are never reconstructed by response hardening'
 
 test('deployed router health uses the authoritative release version and security headers',async()=>{const r=await router.fetch(new Request('https://fulltilt.test/api/health'),{},{}),j=await r.json();assert.equal(r.status,200);assert.equal(j.version,APP_VERSION);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.equal(r.headers.get('x-frame-options'),'DENY')});
 
-test('worker router sends malformed host-key preparation to AccessRegistry and returns structured JSON',async()=>{
- let registryRequests=0;
- const env={ACCESS_REGISTRY:{idFromName(name){assert.equal(name,'crashout-access');return name},get(){return{async fetch(request){registryRequests+=1;assert.equal(new URL(request.url).pathname,'/prepare');return Response.json({error:'Enter a valid host key.'},{status:400})}}}}};
- const r=await router.fetch(new Request('https://fulltilt.test/api/access/key/prepare',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'intentionally-malformed'})}),env,{}),j=await r.json();
- assert.equal(registryRequests,1);assert.equal(r.status,400);assert.match(r.headers.get('content-type'),/^application\/json/);assert.deepEqual(j,{error:'Enter a valid host key.'});assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+test('worker router retires Poker host-key preparation before touching the key registry',async()=>{
+ const env={ACCESS_REGISTRY:{idFromName(){assert.fail('Retired Poker route must not call the registry')}}};
+ const response=await router.fetch(new Request('https://fulltilt.test/api/access/key/prepare',{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'intentionally-malformed'})
+ }),env,{});
+ assert.equal(response.status,404);
+ assert.match(response.headers.get('content-type'),/^application\/json/);
+ assert.deepEqual(await response.json(),{error:'Not found.'});
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+});
+
+test('the authenticated SHYST bridge remains available to redeem SHYST admin keys',async()=>{
+ const paths=[];
+ const env={
+  SHYST_ADMIN_BRIDGE_SECRET:'fixture',
+  ACCESS_REGISTRY:{idFromName:name=>name,get:()=>({async fetch(request){
+   const path=new URL(request.url).pathname;
+   paths.push(path);
+   return Response.json(path==='/prepare'?{type:'shyst-admin',ticket:'ticket'}:{type:'shyst-admin',keyId:'record'});
+  }})}
+ };
+ const response=await router.fetch(new Request('https://fulltilt.test/api/access/shyst-admin/redeem',{
+  method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},
+  body:JSON.stringify({key:'SHYST-FIXTURE-0001',accountId:'shyst-account'})
+ }),env,{});
+ assert.equal(response.status,200);
+ assert.deepEqual(paths,['/prepare','/redeem']);
+ assert.equal((await response.json()).keyId,'record');
 });
