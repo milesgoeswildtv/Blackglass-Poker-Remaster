@@ -36,7 +36,7 @@ function breakHarness(){
   {id:'p2',token:'t2',name:'Two',chips:2500,eliminated:false,tableNumber:1,seat:2,reportOwnerTable:1,ownershipGeneration:1},
   {id:'p3',token:'t3',name:'Three',chips:2500,eliminated:false,tableNumber:2,seat:1,reportOwnerTable:2,ownershipGeneration:1},
   {id:'p4',token:'t4',name:'Four',chips:2500,eliminated:false,tableNumber:2,seat:2,reportOwnerTable:2,ownershipGeneration:1}
- ].map(p=>({...p,finishPlace:null,moveCount:0,handStartChips:2500,stats:{},cosmetic:'default',sittingOut:false,timeBankMs:60000,pendingMoveId:null}));
+ ].map(p=>({...p,finishPlace:null,moveCount:0,handStartChips:2500,stats:{},sittingOut:false,timeBankMs:60000,pendingMoveId:null}));
  const tables=[1,2].map(n=>({tableNumber:n,tableKey:`BRK-T${n}`,capacity:8,playerIds:n===1?['p1','p2']:['p3','p4'],status:'running',handNumber:1,reportGeneration:1,lastBoundarySequence:1,lastBoundaryFingerprint:null,lastReportAt:null,nextBigBlindPlayerId:null,breakBoundaryAt:0,provisioned:true}));
  c.data={code:'BRK001',status:'running',startingChips:2500,players,tables,pendingMoves:[],eliminationLedger:[],telegramNotifications:[],clock:createTournamentClock({blindStructure:[[50,100],[75,150]],levelDurationMs:600000,now:1000}),breakSchedule:{enabled:true,everyMs:300000,durationMs:60000,nextDueAt:301000,sequence:0},scheduledBreak:null,lastScheduledBreak:null};
  return{c,controls,alarms};

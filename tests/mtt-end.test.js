@@ -10,7 +10,7 @@ test('coordinator host-end closes every active child table without inventing fin
  const controls=[];
  const players=[1,2,3].map((n,i)=>({
   id:`p${n}`,token:`t${n}`,name:`P${n}`,chips:[5000,2000,500][i],eliminated:false,finishPlace:null,moveCount:0,
-  tableNumber:i<2?1:2,seat:i<2?i+1:1,handStartChips:2500,stats:{},cosmetic:'default',host:i===0
+  tableNumber:i<2?1:2,seat:i<2?i+1:1,handStartChips:2500,stats:{},host:i===0
  }));
  const tables=[
   {tableNumber:1,tableKey:'T-1',capacity:8,playerIds:['p1','p2'],status:'running',provisioned:true},

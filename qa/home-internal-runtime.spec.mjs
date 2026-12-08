@@ -14,8 +14,6 @@ function accountFixture(displayName = 'Miles QA') {
       avatarUrl: ''
     },
     account: {
-      equipped: 'default',
-      inventory: ['default', 'deadMansHand', 'regalia', 'constellation'],
       stats: {
         handsPlayed: 1284,
         tournamentsPlayed: 42,
@@ -31,17 +29,6 @@ function accountFixture(displayName = 'Miles QA') {
           displayName: 'Miles QA'
         }
       },
-      purchases: [{
-        purchaseId: 'qa-purchase-001',
-        purchaseKey: 'constellation',
-        reference: 'QA-REF-001',
-        source: 'stripe',
-        status: 'paid',
-        amountTotal: 999,
-        amountRefunded: 0,
-        currency: 'usd',
-        at: '2026-09-22T12:00:00Z'
-      }],
       access: {
         canHost: true,
         permanentHost: false,
@@ -51,17 +38,6 @@ function accountFixture(displayName = 'Miles QA') {
     }
   };
 }
-
-const catalogFixture = {
-  configured: true,
-  mode: 'test',
-  products: [
-    { key: 'constellation', available: true, unitAmount: 999, currency: 'usd' },
-    { key: 'deadMansHand', available: true, unitAmount: 999, currency: 'usd' },
-    { key: 'regalia', available: true, unitAmount: 999, currency: 'usd' },
-    { key: 'tripleThreat', available: true, unitAmount: 2499, currency: 'usd', bundle: true, grants: ['constellation','deadMansHand','regalia'] }
-  ]
-};
 
 async function mockApis(page, displayName = 'Miles QA') {
   const observed = [];
@@ -78,9 +54,6 @@ async function mockApis(page, displayName = 'Miles QA') {
     if (path === '/api/auth/me') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(accountFixture(displayName)) });
     }
-    if (path === '/api/shop/catalog') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(catalogFixture) });
-    }
     if(path==='/api/hosted-games'){
       return route.fulfill({json:{games:[{kind:'table',code:'NEW123',host:'QA Host',seated:1,capacity:9}]}});
     }
@@ -93,9 +66,6 @@ async function mockApis(page, displayName = 'Miles QA') {
     if(path==='/api/tables/NEW123/join'){
       return route.fulfill({status:400,json:{error:'QA stop after join wiring check'}});
     }
-    if (path === '/api/account/equip') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(accountFixture(displayName).account) });
-    }
     if (path === '/api/account/notifications') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ account: accountFixture(displayName).account }) });
     }
@@ -104,9 +74,6 @@ async function mockApis(page, displayName = 'Miles QA') {
     }
     if (path === '/api/auth/logout') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    }
-    if (path === '/api/shop/refund' || path === '/api/shop/stars/refund') {
-      return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'BLACKGLASS QA refund not executed' }) });
     }
     return route.fulfill({ status: 501, contentType: 'application/json', body: JSON.stringify({ error: 'Unexpected BLACKGLASS QA API request' }) });
   });
@@ -169,7 +136,7 @@ test('Create retains presets, custom fields, toggles and both create action payl
   await shot(page, 'internal-create-desktop');
 });
 
-test('Profile drawer retains account sections, Purchase History and refund-confirm adjacency', async ({ page }) => {
+test('Profile retains Appearance, Network account, notifications and lifetime stats', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await openHome(page, { displayName: 'AshesToAshesAndBackAgain' });
   await page.getByRole('button', { name: /Open player profile/i }).click();
@@ -177,49 +144,23 @@ test('Profile drawer retains account sections, Purchase History and refund-confi
   const drawer = page.locator('.profileDrawer');
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText('Lifetime stats');
-  await expect(drawer).toContainText('Booster Loadout');
+  await expect(drawer.getByRole('button', { name: 'Appearance' })).toBeVisible();
+  await expect(drawer).not.toContainText('Booster Loadout');
   await expect(drawer).toContainText('CrashØut NetwØrk account');
   await expect(drawer).toContainText('Telegram Notifications');
-  await expect(drawer).toContainText('Purchases');
+  await expect(drawer.getByRole('link', { name: 'View permanent host access' })).toHaveAttribute('href', 'https://crashout-network.pages.dev/#shop/poker');
   await expect(drawer).toContainText('AshesToAshesAndBackAgain');
 
   await shot(page, 'internal-profile-desktop');
 
-  await drawer.getByRole('button', { name: /REQUEST REFUND/i }).click();
-  const refund = page.getByRole('dialog', { name: /Confirm refund/i });
-  await expect(refund).toBeVisible();
-  await expect(refund).toContainText('Constellation');
-  await shot(page, 'internal-profile-refund-confirm');
 });
 
-test('Booster Shop, nested detail and public identity converge without commerce mutation', async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await openHome(page);
-  await page.getByRole('button', { name: /BOOSTER SHOP/i }).click();
-
-  const shop = page.getByRole('dialog', { name: 'Booster Shop' });
-  await expect(shop).toBeVisible();
-  await expect(shop).toContainText('Build your table identity.');
-  await expect(shop).toContainText('Constellation');
-  await expect(shop).toContainText('Dead Man');
-  await expect(shop).toContainText('Regalia');
-
-  await shop.getByRole('button', { name: /VIEW INCLUDED COSMETICS/i }).first().click();
-  const detail = page.getByRole('dialog', { name: /Constellation details/i });
-  await expect(detail).toBeVisible();
-  await expect(detail).toContainText('PØker COSMETICS');
-  await expect(detail).not.toContainText('FULL TILT COSMETICS');
-  await shot(page, 'internal-shop-detail-desktop');
-});
-
-test('PurchaseUnlock uses real Shop lifecycle after checkout-return reconciliation', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 820 });
-  await openHome(page, { url: '/?shop=success&pack=constellation' });
-  const unlock = page.getByRole('dialog', { name: /Constellation unlocked/i });
-  await expect(unlock).toBeVisible({ timeout: 10000 });
-  await expect(unlock).toContainText('PURCHASE COMPLETE');
-  await expect(unlock).toContainText('KEEP BROWSING');
-  await shot(page, 'internal-shop-purchase-unlock');
+test('a legacy checkout return opens the lobby without making commerce requests', async ({ page }) => {
+  const observed = await openHome(page, { url: '/?shop=success&pack=retired-pack' });
+  await expect(page.getByRole('link', { name: /Play bots/i })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Booster Shop/i })).toHaveCount(0);
+  expect(observed.every(({ path }) => !path.startsWith('/api/shop/'))).toBe(true);
 });
 
 test('Engine Why/Audit local-state navigation and close semantics survive', async ({ page }) => {
@@ -244,7 +185,6 @@ for (const [surface, open] of [
   ['create', async page => page.getByRole('button', { name: /CREATE GAME/i }).click()],
   ['hosted-games', async page => expect(page.getByRole('link',{name:/QA Host/})).toBeVisible()],
   ['profile', async page => page.getByRole('button', { name: /Open player profile/i }).click()],
-  ['shop', async page => page.getByRole('button', { name: /BOOSTER SHOP/i }).click()],
   ['engine', async page => page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click()]
 ]) {
   test(`${surface} remains coherent at 390px compact width`, async ({ page }) => {

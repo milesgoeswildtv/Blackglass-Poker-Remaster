@@ -2,7 +2,6 @@ import React from 'react';
 import { Card } from './PlayingCard.jsx';
 import { ClubMark } from './TableDrawers.jsx';
 import { ChipStack } from './ChipStack.jsx';
-import { avatarFrameFor, cardBackFor, normalizeCosmetic, plaqueFor } from './assets.js';
 import { AppearanceButton } from './Appearance.jsx';
 import { Wordmark } from './PokerPreview.jsx';
 import { useTableMotion } from './useTableMotion.js';
@@ -26,24 +25,15 @@ const PORTRAIT_SLOTS = {
   8: [[15, 79], [15, 36], [17, 20], [34, 8], [66, 8], [83, 20], [85, 36], [85, 79]],
   9: [[15, 79], [15, 36], [17, 20], [34, 8], [66, 8], [83, 20], [85, 36], [85, 79], [50, 91]]
 };
-const ownedBack = player => normalizeCosmetic(player?.cosmetic) === 'default' ? undefined : cardBackFor(player);
-
 const formatChips = value => Number(value || 0).toLocaleString();
 
 function AvatarVisual({ player, className = '' }) {
   const initials = (player?.name || 'Player').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-  const cosmetic = normalizeCosmetic(player?.cosmetic);
   return <span className={`ftp3IdentityAvatar ${className}`}>
     <span className="ftp3AvatarFallback">{initials || 'P'}</span>
     {player?.avatarUrl && <img key={player.avatarUrl} className="ftp3AvatarPhoto" src={player.avatarUrl} alt=""
       referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}
-    {cosmetic !== 'default' && <img className="ftp3AvatarFrame" src={avatarFrameFor(player)} alt=""/>}
   </span>;
-}
-
-function plaqueStyle(player) {
-  return normalizeCosmetic(player?.cosmetic) === 'default' ? undefined
-    : { '--player-plaque': `url(${plaqueFor(player)})` };
 }
 
 function showdownWinners(state) {
@@ -92,10 +82,10 @@ function TurnMeter({ ratio }) {
   return <span className="bgTurnMeter" aria-hidden="true"><i style={{ '--turn-remaining': ratio }}/></span>;
 }
 
-function Bet({ amount, player, className = '' }) {
+function Bet({ amount, className = '' }) {
   if (!(amount > 0)) return null;
   return <div className={`ftp3Bet ${className}`}>
-    <ChipStack amount={amount} player={player}/><b>{formatChips(amount)}</b>
+    <ChipStack amount={amount}/><b>{formatChips(amount)}</b>
   </div>;
 }
 
@@ -113,14 +103,14 @@ function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestA
     style={{ '--seat-dx': `${x}%`, '--seat-dy': `${y}%`, '--seat-mx': `${mx}%`, '--seat-my': `${my}%` }}>
     <div className={`ftp3Seat ${player.turn ? 'turn' : ''} ${player.folded ? 'folded' : ''} ${player.eliminated ? 'out' : ''} ${player.sittingOut ? 'sittingout' : ''} ${allIn ? 'allin' : ''} ${showdown && winners.size ? won ? 'winner' : 'showdownDim' : ''}`}>
       <div className={`ftp3SeatCards ${revealed ? 'bgRevealed' : ''}`}>{showCards && cards.map((card, i) =>
-        <Card key={i} c={card} backAsset={ownedBack(player)}/>)}</div>
+        <Card key={i} c={card}/>)}</div>
       <div className={`ftp3SeatPlaque ${throwingEnabled ? 'throwableTarget' : ''}`} data-throw-player={player.id}
         data-bg-seat={player.id} role={throwingEnabled ? 'button' : undefined} tabIndex={throwingEnabled ? 0 : undefined}
         aria-label={throwingEnabled ? `Throw at ${player.name}` : undefined}
         onClick={throwingEnabled ? () => onThrowTarget?.(player) : undefined}
         onKeyDown={throwingEnabled ? event => {
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onThrowTarget?.(player); }
-        } : undefined} style={plaqueStyle(player)}>
+        } : undefined}>
         <AvatarVisual player={player} className="ftp3Avatar"/>
         <span className="ftp3SeatCopy"><b title={player.name}>{player.name}</b><strong>{formatChips(player.chips)}</strong></span>
         {pos[index] && <em className="ftp3Pos" title={{ D: 'Dealer', SB: 'Small blind', BB: 'Big blind', 'D/SB': 'Dealer and small blind' }[pos[index]]}>{pos[index]}</em>}
@@ -134,7 +124,7 @@ function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestA
         }} aria-label={`Remove ${player.name}`}>×</button>}
       </div>
     </div>
-    {state.started && <Bet amount={player.bet} player={player}/>}
+    {state.started && <Bet amount={player.bet}/>}
   </div>;
 }
 
@@ -167,7 +157,7 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
     {(state.started || finished) && <div className="ftp3Pot"><ChipStack amount={pot}/><div><small>{showdown ? 'AWARDED' : 'POT'}</small><strong>{formatChips(pot)}</strong></div></div>}
     {pots.length > 1 && <div className="ftp3SidePots">{pots.map((sidePot, index) =>
       <span key={index}><small>{index ? `SIDE ${index}` : 'MAIN'}{showdown && sidePot.winnerIds?.length > 1 ? ' · SPLIT' : ''}</small><b>{formatChips(sidePot.amount)}</b></span>)}</div>}
-    {me && state.started && <Bet amount={me.bet} player={me} className="bgHeroBet"/>}
+    {me && state.started && <Bet amount={me.bet} className="bgHeroBet"/>}
     <div className="bgTableMotion" ref={motionLayer} aria-hidden="true"/>
   </section>;
 }
@@ -212,9 +202,9 @@ export function TableHUD({
   return <>
     {!isSpectator && <div className={`ftp3Hero ${canAct ? 'turn' : ''} ${me?.folded ? 'folded' : ''} ${heroWon ? 'winner' : ''} ${heroDim ? 'showdownDim' : ''}`}>
       <div className="ftp3HeroCards">{(cards.length ? cards : state.started ? ['', ''] : []).map((card, index) =>
-        <Card key={index} c={card} backAsset={ownedBack(me)}/>)}</div>
+        <Card key={index} c={card}/>)}</div>
       {strength && state.started && !me?.folded && !showdown && <div className="ftp3Strength">{strength}</div>}
-      <div className="ftp3HeroPlaque" data-throw-player={me?.id || ''} data-bg-seat={me?.id} style={plaqueStyle(me)}>
+      <div className="ftp3HeroPlaque" data-throw-player={me?.id || ''} data-bg-seat={me?.id}>
         <AvatarVisual player={me} className="ftp3HeroAvatar"/>
         <div><small title={me?.name}>{me?.name || 'You'} <span>· YOU</span></small><b>{formatChips(me?.chips)}</b></div>
         {position && <em className="ftp3Pos">{position}</em>}

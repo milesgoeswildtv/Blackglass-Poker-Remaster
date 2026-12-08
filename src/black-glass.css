@@ -135,7 +135,7 @@
 .tablePage .ftp3SeatPlaque, .tablePage .ftp3HeroPlaque {
   min-width: 0 !important;
   min-height: 47px !important;
-  background: var(--player-plaque, linear-gradient(174deg, #222628, #101213 82%)) center / 100% 100% no-repeat !important;
+  background: linear-gradient(174deg, #222628, #101213 82%) center / 100% 100% no-repeat !important;
   border: 1px solid #7b878358 !important;
   border-radius: 5px !important;
   box-shadow: 0 8px 16px #0009, inset 0 1px #ffffff0e !important;
@@ -238,7 +238,7 @@
 .bgChipStack { --chip-width: 15px; display: inline-flex; align-items: flex-end; gap: 1px; flex: none; }
 .bgChipColumn { display: grid; width: var(--chip-width); height: calc(var(--chip-width) * .75); place-items: end center; }
 .bgChip { display: block; width: var(--chip-width); grid-area: 1/1; transform: translateY(calc(var(--chip-layer) * -2px)); filter: drop-shadow(0 1px 1px #0005); }
-.bgChip > svg, .tablePage .ftp3Bet .bgChip img { display: block; width: 100% !important; height: auto !important; }
+.bgChip > svg { display: block; width: 100% !important; height: auto !important; }
 
 .bgCardFace { isolation: isolate; color: #151b18 !important; background-color: #f4eee1 !important; border-radius: 4px !important; }
 .bgCardFace.red { color: #8a2539 !important; }
@@ -643,11 +643,9 @@
 .homeShell .homeActionPrimary { min-height: 100px; padding: 13px 18px; }
 .homeShell .homeActionPrimary:first-child { background: linear-gradient(110deg,#192a21,#161b18) !important; }
 .homeShell .homeActionPrimary b { font-size: 25px; }
-.homeShell .homeActionShop { min-height: 80px; padding: 12px 18px; grid-template-columns: 1fr auto; }
-.homeShell .homeActionIndex { display: none; }
 .homeShell .homeAction :is(small,span,b), .homeShell .homeHostIdentity :is(span,small) { color: var(--cp-text-primary); }
 .homeShell .homeAction:hover, .homeShell .homeUtilityEntry button:hover { border-color: #a9afb3b0 !important; }
-.homeShell :is(.homeCreateModal,.homeJoinModal,.profileDrawer,.shopModal,.engineProofModal) {
+.homeShell :is(.homeCreateModal,.homeJoinModal,.profileDrawer,.engineProofModal) {
   color: var(--cp-text-primary);
   accent-color: var(--cp-accent-focus);
 }
@@ -689,8 +687,7 @@
 .tablePage .ftp3Header button:hover, .tablePage .ftp3UtilityBar button:hover { color: var(--cp-accent-focus); }
 .tablePage .ftp3ActionRow button:not(:disabled):hover { filter: brightness(1.13); }
 
-.replayModal, .profileDrawer, .shopModal, .engineProofModal, .homeCreateModal, .homeJoinModal, .mttLobby,
-.productionInvite {
+.replayModal, .profileDrawer, .engineProofModal, .homeCreateModal, .homeJoinModal, .mttLobby, .productionInvite {
   --cp-accent-material: #a9afb3;
   --cp-accent-focus: #b5ff36;
   color: var(--cp-text-primary) !important;

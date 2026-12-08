@@ -43,7 +43,7 @@ export function HostedGames() {
   </section>;
 }
 
-export default function AccessHome({ account, authLoading, authError, onCreate, onShop }) {
+export default function AccessHome({ account, authLoading, authError, onCreate }) {
   const callback = new URLSearchParams(location.search).get('network');
   const callbackMessage = {
     cancelled: 'Sign-in was cancelled.',
@@ -66,6 +66,5 @@ export default function AccessHome({ account, authLoading, authError, onCreate, 
           ? <p role="status">Host access could not be checked.</p>
           : <a className="pokerSecondary" href={NETWORK_HOST_STORE}>Get permanent host access <b>$25</b></a>}
     </div>
-    <button type="button" className="pokerSecondary" onClick={onShop}>Booster shop</button>
   </div>;
 }

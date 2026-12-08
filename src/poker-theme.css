@@ -205,15 +205,14 @@ html[data-poker-skin] .homeFooter .homeLegal{color:var(--p-muted)!important}
 .pokerAppearanceOptions select{height:38px;padding:4px;color:var(--p-fg);background:var(--p-bg);border:1px solid var(--p-border);border-radius:6px;width:100%;font:inherit}
 .pokerAppearance footer .pokerTextButton{margin-right:auto;padding-inline:0}
 .pokerProfileAppearance{display:flex;align-items:center;justify-content:space-between;gap:8px}.pokerProfileAppearance p{margin:0;color:var(--p-muted)}
-.pokerStarterIcon{display:grid;place-items:center;width:34px;height:44px;border:1px solid var(--p-metal);border-radius:4px;background:var(--p-back);color:var(--p-back-mark);font:1.25rem Georgia,serif}
 
-html[data-poker-skin] :is(.profileDrawer,.shopModal,.homeCreateModal,.engineProofModal,.bgDrawer,.handReplayModal,.mttLobbyCard,.mttResultHero,.mttResultStandingsPanel,.mttMoveScreen,.mttBreakScreen,.pregameRoom,.pokerEntryCard){
+html[data-poker-skin] :is(.profileDrawer,.homeCreateModal,.engineProofModal,.bgDrawer,.handReplayModal,.mttLobbyCard,.mttResultHero,.mttResultStandingsPanel,.mttMoveScreen,.mttBreakScreen,.pregameRoom,.pokerEntryCard){
  background:linear-gradient(148deg,var(--p-raised),var(--p-panel) 55%)!important;
  color:var(--p-fg)!important;border-color:var(--p-border)!important;border-radius:var(--p-radius)!important;box-shadow:0 16px 40px #0007!important
 }
-html[data-poker-skin] :is(.profileDrawer,.shopModal,.homeCreateModal,.engineProofModal,.mttLobbyCard,.mttResultHero,.pokerEntryCard) :is(h1,h2,h3){color:var(--p-fg)!important;font-family:var(--p-display)!important}
-html[data-poker-skin] :is(.profileDrawer,.shopModal,.homeCreateModal,.engineProofModal,.mttLobbyCard,.mttResultHero,.pokerEntryCard) :is(small,p){color:var(--p-muted)}
-html[data-poker-skin] :is(.profileDrawer,.shopModal,.homeCreateModal,.mttLobbyCard,.mttResultHero,.bgDrawer) :is(.profileStat,.providerLinkButton,.notificationToggle,.mttTableCard,.homeCreatePrimary,.homeCreateToggle,.inventoryList button){
+html[data-poker-skin] :is(.profileDrawer,.homeCreateModal,.engineProofModal,.mttLobbyCard,.mttResultHero,.pokerEntryCard) :is(h1,h2,h3){color:var(--p-fg)!important;font-family:var(--p-display)!important}
+html[data-poker-skin] :is(.profileDrawer,.homeCreateModal,.engineProofModal,.mttLobbyCard,.mttResultHero,.pokerEntryCard) :is(small,p){color:var(--p-muted)}
+html[data-poker-skin] :is(.profileDrawer,.homeCreateModal,.mttLobbyCard,.mttResultHero,.bgDrawer) :is(.profileStat,.providerLinkButton,.notificationToggle,.mttTableCard,.homeCreatePrimary,.homeCreateToggle){
  color:var(--p-fg)!important;background:var(--p-raised)!important;border:1px solid var(--p-border)!important;border-radius:var(--p-radius)!important
 }
 html[data-poker-skin] .profileDrawer{padding:clamp(15px,4vw,26px)!important;background-image:linear-gradient(var(--p-bg),var(--p-panel))!important;border-radius:0!important}
@@ -233,7 +232,7 @@ html[data-poker-skin] .tablePage .pokerEntryCard{
 .pokerEntryOccupancy{font-variant-numeric:tabular-nums}
 .pokerEntryActions{display:flex;flex-wrap:wrap;gap:7px}.pokerEntryActions>button{flex:1}
 html[data-poker-skin] .mttLobbyHeader{background:var(--p-panel)!important;border-bottom-color:var(--p-border)!important;color:var(--p-fg)!important}
-html[data-poker-skin] :is(.mttLobbyShell,.profileDrawer,.shopModal,.homeCreateModal,.bgDrawer) :is(.primary,.ftp3Start,.homeCreateQuick){
+html[data-poker-skin] :is(.mttLobbyShell,.profileDrawer,.homeCreateModal,.bgDrawer) :is(.primary,.ftp3Start,.homeCreateQuick){
  color:var(--p-ink)!important;background:var(--p-accent)!important;border-color:transparent!important
 }
 
@@ -268,6 +267,6 @@ html[data-poker-skin="baddie"] :is(.pokerHeroIntro h1,.pokerEntryCard h1){
 html[data-poker-skin="satanic"] :is(.pokerHeroIntro h1,.pokerEntryCard h1){font-variant:small-caps}
 html[data-poker-skin="junkie"] .pokerHeroIntro h1{text-transform:uppercase;text-shadow:2px 0 #857852,-1px -1px #685d39}
 html[data-poker-skin="royalty"] .pokerHeroArt{outline:1px solid var(--p-metal);outline-offset:-6px}
-html[data-poker-skin] :is(.refundConfirm,.purchaseHistoryRow,.purchaseHistoryEmpty,.packDetail,.unlockModal,.replayShell){
+html[data-poker-skin] :is(.replayShell){
  color:var(--p-fg)!important;background:var(--p-panel)!important;border-color:var(--p-border)!important;border-radius:var(--p-radius)!important
 }

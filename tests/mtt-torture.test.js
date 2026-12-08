@@ -14,7 +14,7 @@ function randInt(rng,max){return Math.floor(rng()*max)}
 function shuffled(rng,list){const a=[...list];for(let i=a.length-1;i>0;i--){const j=randInt(rng,i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function activePlayer(p){return!p.eliminated&&p.chips>0}
 function activeAt(coordinator,tableNumber){const t=coordinator.table(tableNumber);return(t?.playerIds||[]).map(id=>coordinator.player(id)).filter(p=>p&&activePlayer(p))}
-function reportRow(p,{chips=p.chips,handStartChips=p.handStartChips,stats=p.stats}={}){return{id:p.id,ownershipGeneration:p.ownershipGeneration,name:p.name,chips,handStartChips,stats,cosmetic:p.cosmetic}}
+function reportRow(p,{chips=p.chips,handStartChips=p.handStartChips,stats=p.stats}={}){return{id:p.id,ownershipGeneration:p.ownershipGeneration,name:p.name,chips,handStartChips,stats}}
 function firstOpenSeat(snapshot,playerId){const used=new Set(snapshot.players.filter(p=>p.id!==playerId&&Number.isInteger(p.seat)&&p.seat>=1).map(p=>p.seat));for(let seat=1;seat<=snapshot.capacity;seat++)if(!used.has(seat))return seat;return null}
 
 function buildTournament(seed){

@@ -19,8 +19,8 @@ The Dropbox archive contained eight concept images. The design uses their broad 
 | Showdown, game interruptions and results | Server-projected split/main/side pots, winning amounts, folding, all-in, missing avatar fallbacks, reconnect and tournament breaks. Dedicated showdown and reconnect captures. |
 | Tournament | Existing registration, roster, assignments, move, break, standings and results use the shared panels and surface tokens. Eight-max child table limit remains authoritative. |
 | Hand log, replay, chat and utilities | Existing history, replay, room controls, chat, time bank, pre-actions, mute and volume. Panels use the shared palette. |
-| Profile, settings and account | Career record, new-player guidance, Appearance, owned boosters, Network account link, notification settings, logout. Neon profile captured. |
-| Shop and purchases | Existing catalog, cosmetic details, checkout return, purchase history and refund confirmation use shared surfaces. SKU IDs, ownership, routing and payment providers retain their existing contracts. |
+| Profile, settings and account | Career record, new-player guidance, Appearance, Network account link, notification settings, logout. Neon profile captured. |
+| Purchases | PØker links to the CrashØut NetwØrk Store for permanent host access. |
 | Policy, support and information | The five existing policy/support URLs retain their copy apart from product-name corrections. Pages share the skin read-only. Neon privacy page captured. Existing policy wording about historical identity providers remains for the owner’s separate policy review. |
 | Internal design tools | The historical Afterdark QA route and approved assets remain available for comparing previous release evidence. They are separate from the player showcase and retain their existing test suite. |
 
@@ -30,7 +30,7 @@ Appearance is browser-local. The `poker.appearance.v1` preference stores skin, c
 
 The eight-seat portrait geometry leaves a dedicated column for the five community cards and the separate hero hand. The table consumes the engine’s authoritative array in clockwise order from the viewer’s seat. Quick tables still allow nine at the engine level and receive a nine-seat layout. The current engine has no per-quick-table eight-seat configuration. Enforcing eight on every table would require a separately authorized gameplay change.
 
-Six 512 × 512 WebP files in `public/assets/poker-appearance` are the runtime environment art. They were cropped from a generated 1536 × 1024 six-panel master. The art prompt specifies material scenes with empty centers and no embedded labels, cards or chips. Each scene follows one of the six brief descriptions. The same art and material tokens are used by the lobby illustration, selector, profile and table surrounds. The social image and vector favicon are separate assets. Cards are built from authoritative rank and suit. Purchased booster assets still follow their original ownership rules.
+Six 512 × 512 WebP files in `public/assets/poker-appearance` are the runtime environment art. They were cropped from a generated 1536 × 1024 six-panel master. The art prompt specifies material scenes with empty centers and no embedded labels, cards or chips. Each scene follows one of the six brief descriptions. The same art and material tokens are used by the lobby illustration, selector, profile and table surrounds. The social image and vector favicon are separate assets. Cards are built from authoritative rank and suit.
 
 The old pixel geometry baseline is superseded by the overhead layout. The browser suite now checks cohort size, secret-card visibility, collision geometry, critical type sizes, real action payloads and the new screenshot positions. Existing engine and security checks and the historical production asset guard remain in place. Replacing the legacy approval manifest requires separate review of the new visual evidence.
 
@@ -42,4 +42,4 @@ The old pixel geometry baseline is superseded by the overhead layout. The browse
 - `npx playwright test`
 - `npm run qa:appearance` captures the review set. Set `POKER_EVIDENCE_DIR` to select the output directory. Set `POKER_CHROMIUM_EXECUTABLE` only when using a system Chromium binary.
 
-The browser tests exercise the real React runtime against isolated API/transport fixtures. They do not exercise hosted OAuth login, live Stripe payments, a real multiplayer session or physical phones. The smallest screenshot target is an emulated 360 × 640 portrait viewport with simulated 12 px top and 14 px bottom safe areas.
+The browser tests exercise the real React runtime against isolated API/transport fixtures. They do not exercise hosted OAuth login, a real multiplayer session or physical phones. The smallest screenshot target is an emulated 360 × 640 portrait viewport with simulated 12 px top and 14 px bottom safe areas.
