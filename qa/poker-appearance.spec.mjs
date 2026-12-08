@@ -71,6 +71,7 @@ async function assertActiveHand(page) {
   await expect(page.locator('.ftp3Seat.allin')).toHaveCount(1);
   await expect(page.locator('.ftp3Seat.folded')).toHaveCount(1);
   await expect(page.locator('.ftp3Pos')).toHaveCount(3);
+  expect(await page.locator('.ftp3HeaderBrand span').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const defects = await page.evaluate(() => {
     const result = [];
     const groups = [

@@ -77,7 +77,7 @@ export function TableTopbar({ code, state, onExit, showRoom, onToggleRoom, panel
     </div>
     <div className="ftp3HeaderBrand">
       <strong>{formatChips(state.smallBlind)} / {formatChips(state.bigBlind)} NLH</strong>
-      <span>Table {code} <i/> Hand #{state.handNumber || 0}</span>
+      <span title={`Table ${code}, hand ${state.handNumber || 0}`}>{code} · #{state.handNumber || 0}</span>
     </div>
     <div className="bgTableNavigation">
       {realtime !== 'live' && <span role="status" className="bgConnection">Reconnecting</span>}
