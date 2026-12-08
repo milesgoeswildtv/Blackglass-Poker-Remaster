@@ -42,7 +42,7 @@ html[data-poker-skin] .pokerPlayZone{
  flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
  width:min(100%,1180px);margin:0 auto;position:relative;isolation:isolate;
  --seat-width:clamp(101px,13vw,146px);--seat-card-h:clamp(20px,4dvh,40px);
- --board-h:clamp(43px,8.6dvh,82px);--hero-card-h:clamp(49px,8.5dvh,81px);
+ --board-h:clamp(46px,9dvh,85px);--hero-card-h:clamp(51px,8.8dvh,84px);
  --seat-label-height:44px;--seat-avatar:32px;--hero-plaque-height:43px
 }
 html[data-poker-skin] .tablePage .ftp3Stage{
@@ -110,7 +110,6 @@ html[data-poker-skin] .tablePage .ftp3SeatCards{
 }
 html[data-poker-skin] .tablePage .ftp3SeatCards .card{width:auto!important;height:100%!important;font-size:clamp(9px,2.2dvh,13px)!important}
 html[data-poker-skin] .tablePage .ftp3SeatCards.bgRevealed{height:calc(var(--seat-card-h) * 1.16)!important}
-html[data-poker-skin] .tablePage .ftp3SeatCards.bgRevealed .pokerCenterPip{display:none}
 html[data-poker-skin] .tablePage .ftp3SeatCards .card + .card{margin:0!important;transform:none!important}
 html[data-poker-skin] .tablePage .ftp3Seat.turn .ftp3SeatPlaque,
 html[data-poker-skin] .tablePage .ftp3Hero.turn .ftp3HeroPlaque{
@@ -127,6 +126,12 @@ html[data-poker-skin] :is(.bgSeatAction,.ftp3Clock,.ftp3Away,.ftp3Win){
  padding:1px 4px!important;font:700 11px/1.12 var(--p-ui)!important;letter-spacing:0!important;white-space:nowrap
 }
 html[data-poker-skin] :is(.ftp3Win,.ftp3Clock){color:var(--p-accent)!important;border-color:var(--p-metal)!important}
+html[data-poker-skin] .tablePage .ftp3SeatPlaque .ftp3Win{
+ top:calc(100% + 2px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)
+}
+html[data-poker-skin] .tablePage .ftp3HeroPlaque .ftp3Win{
+ top:4px!important;right:5px!important;transform:none
+}
 html[data-poker-skin] .tablePage .ftp3Pos{
  right:-4px!important;bottom:-5px!important;min-width:17px!important;height:17px!important;padding:0 2px;
  font:700 11px/1 var(--p-ui)!important;border:1px solid var(--p-metal)!important;box-shadow:none!important;
@@ -150,24 +155,6 @@ html[data-poker-skin] .tablePage .ftp3Street{
  position:absolute!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;
  border-radius:4px;padding:3px 8px;background:var(--p-bg);color:var(--p-muted);font:700 .8rem var(--p-ui);white-space:nowrap
 }
-html[data-poker-skin] .pokerCardFace{
- position:relative;display:block;box-sizing:border-box;aspect-ratio:5/7;color:#152332!important;background:#fbf5e7!important;
- border:1px solid #ded4bf!important;border-radius:5px!important;box-shadow:0 2px 0 #b9ab95,0 4px 6px #0203048a!important;
- isolation:isolate;overflow:hidden
-}
-html[data-poker-skin] .pokerCardFace.red{color:#a5223b!important}
-html[data-poker-skin] .pokerCardFace > b,html[data-poker-skin] .pokerCardFace > span:not(.pokerCenterPip){
- position:absolute!important;left:11%!important;top:7%!important;margin:0!important;line-height:.86!important;
- font-family:var(--p-ui);font-weight:700
-}
-html[data-poker-skin] .pokerCardFace > span:not(.pokerCenterPip){top:38%!important;font-size:.68em!important}
-html[data-poker-skin] .pokerCardFace > .pokerCenterPip{
- display:block!important;position:absolute!important;left:50%!important;top:64%!important;
- transform:translate(-35%,-45%)!important;font-size:1.18em!important;line-height:1!important
-}
-html[data-poker-skin] .pokerCardFace .bgCardIndexBottom{display:none}
-html[data-poker-deck="graphic"] .pokerCardFace .bgCardIndexBottom{display:block;right:7%;bottom:6%}
-html[data-poker-deck="graphic"] .pokerCardFace > .pokerCenterPip{color:inherit;opacity:.66;transform:translate(-50%,-50%)!important;font-size:1.6em!important;top:56%!important}
 html[data-poker-skin] .tablePage .pokerCardBack{
  position:relative!important;background:var(--p-ornament),var(--p-back)!important;border:1px solid var(--p-metal)!important;border-radius:4px!important
 }
@@ -285,7 +272,7 @@ html[data-poker-skin] .tablePage .bgDrawers [hidden]{display:none!important}
 @media(max-width:650px) and (orientation:portrait){
  html[data-poker-skin] .pokerPlayZone{
   --seat-width:clamp(82px,24.6vw,116px);--seat-card-h:clamp(15px,3.05dvh,28px);
-  --board-h:clamp(42px,min(16vw,7.6dvh),67px);--hero-card-h:clamp(46px,7.6dvh,65px);
+  --board-h:clamp(45px,min(16.5vw,8dvh),69px);--hero-card-h:clamp(48px,8dvh,68px);
   --seat-label-height:37px;--seat-avatar:23px;--hero-plaque-height:38px
  }
  html[data-poker-skin] .tablePage .ftp3Header{min-height:calc(48px + var(--p-safe-top,env(safe-area-inset-top)))!important}

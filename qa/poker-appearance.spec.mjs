@@ -8,11 +8,11 @@ const portrait = { width: 390, height: 844 };
 const smallPhone = { width: 360, height: 640 };
 const skins = ['Default', 'Neon', 'Satanic', 'Baddie', 'Royalty', 'Junkie'];
 
-async function installFixture(page, { skin = 'default', mode = 'hand', signedIn = true } = {}) {
+async function installFixture(page, { skin = 'default', mode = 'hand', signedIn = true, deck = 'plain', cardSample = false } = {}) {
   const calls = [];
-  await page.addInitScript(({ skin, now, mode }) => {
+  await page.addInitScript(({ skin, now, mode, deck }) => {
     const key = 'poker.appearance.v1';
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ skin, deck:'plain', motion:'system' }));
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ skin, deck, motion:'system' }));
     Date.now = () => now;
     class ReviewSocket {
       static OPEN = 1;
@@ -26,8 +26,21 @@ async function installFixture(page, { skin = 'default', mode = 'hand', signedIn 
       close() { this.readyState = 3; }
     }
     window.WebSocket = ReviewSocket;
-  }, { skin: skin.toLowerCase(), now: 1796682900000, mode });
+  }, { skin: skin.toLowerCase(), now: 1796682900000, mode, deck });
   const state = reviewState(mode, 1796682900000);
+  let pastHand;
+  if (cardSample) {
+    state.board = ['Ts', 'Qd', '4c', '7h', '2s'];
+    pastHand = {
+      handNumber: 41, replayAvailable: true, board: state.board,
+      revealed: [{ playerId: 'review-0', cards: ['As', 'Kd'] }],
+      replay: {
+        smallBlind: 20, bigBlind: 40, dealerIndex: 2,
+        steps: [{ board: state.board, street: 'showdown', players: [{ id: 'review-0', seatIndex: 0, name: 'Protocol', chips: 2460 }] }]
+      }
+    };
+    state.handHistory = [pastHand];
+  }
   await page.route('https://telegram.org/js/**', route => route.fulfill({ body: '' }));
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
@@ -35,6 +48,9 @@ async function installFixture(page, { skin = 'default', mode = 'hand', signedIn 
     if (path === '/api/auth/me') return route.fulfill(signedIn ? { json: reviewAccount } : { status: 401, json: {} });
     if (path === '/api/hosted-games') return route.fulfill({ json: { games: reviewGames } });
     if (path.endsWith('/recover')) return route.fulfill({ status: 404, json: { error: 'No seat exists.' } });
+    if (pastHand && path === `/api/tables/${code}/action` && route.request().postDataJSON()?.type === 'replay') {
+      return route.fulfill({ json: { hand: pastHand } });
+    }
     if (path.startsWith(`/api/tables/${code}`)) return route.fulfill({ json: state });
     return route.fulfill({ status: 404, json: { error: 'Review fixture has no response for this route.' } });
   });
@@ -204,3 +220,75 @@ for (const mode of ['showdown','reconnecting']) {
     await screenshot(page,mode);
   });
 }
+
+async function assertSeparatedCardPrint(cards) {
+  await expect(cards.first()).toBeVisible();
+  const defects = await cards.evaluateAll(nodes => nodes.flatMap(card => {
+    const rank = card.querySelector('.pokerCardRank');
+    const suit = card.querySelector('.pokerCardSuit');
+    const label = card.getAttribute('aria-label');
+    if (!rank || !suit) return [label + ': missing vector print'];
+    const rankBox = rank.getBoundingClientRect();
+    const suitBox = suit.getBoundingClientRect();
+    const rankStroke = Number(getComputedStyle(rank).strokeWidth.replace('px', '')) * Math.abs(rank.getScreenCTM().d);
+    const face = card.getBoundingClientRect();
+    if (rankBox.bottom + rankStroke / 2 >= suitBox.top || rankBox.top - rankStroke / 2 <= face.top || suitBox.bottom >= face.bottom) {
+      return [label + ': rank and pip overlap or clip'];
+    }
+    return [];
+  }));
+  expect(defects).toEqual([]);
+}
+
+for (const deck of ['plain', 'graphic']) {
+  test(`${deck} vector ranks and suits stay separated at live card sizes`, async ({ page }) => {
+    await page.setViewportSize(smallPhone);
+    await installFixture(page, { mode: 'showdown', deck, cardSample: true });
+    await openHand(page);
+    const board = page.locator('.ftp3Board .pokerCardFace');
+    const hero = page.locator('.ftp3HeroCards .pokerCardFace');
+    const revealed = page.locator('.ftp3SeatCards .pokerCardFace');
+    await expect(board).toHaveCount(5);
+    await expect(hero).toHaveCount(2);
+    await expect(revealed).toHaveCount(4);
+    const spades = page.locator('.ftp3Board').getByRole('img', { name: '10 of spades' });
+    const diamonds = page.locator('.ftp3Board').getByRole('img', { name: 'Queen of diamonds' });
+    await expect(spades.locator('.pokerCardSuit')).toHaveCSS('fill', 'rgb(21, 37, 48)');
+    await expect(diamonds.locator('.pokerCardSuit')).toHaveCSS('fill', 'rgb(163, 25, 53)');
+    await assertSeparatedCardPrint(board);
+    await assertSeparatedCardPrint(hero);
+    await assertSeparatedCardPrint(revealed);
+    const badgeOverlap = await page.locator('.winner').evaluateAll(seats => seats.some(seat => {
+      const badge = seat.querySelector('.ftp3Win')?.getBoundingClientRect();
+      return badge && [...seat.querySelectorAll('.pokerCardFace')].some(card => {
+        const face = card.getBoundingClientRect();
+        return badge.left < face.right && badge.right > face.left && badge.top < face.bottom && badge.bottom > face.top;
+      });
+    }));
+    expect(badgeOverlap).toBe(false);
+    const engraving = hero.first().locator('.pokerCardEngraving');
+    if (deck === 'graphic') await expect(engraving).toBeVisible();
+    else await expect(engraving).toBeHidden();
+    await expect(revealed.first().locator('.pokerCardEngraving')).toBeHidden();
+    await screenshot(page, `cards-${deck}-portrait`);
+
+    await page.setViewportSize(desktop);
+    await assertSeparatedCardPrint(board);
+    await assertSeparatedCardPrint(hero);
+    await screenshot(page, `cards-${deck}-desktop`);
+  });
+}
+
+test('hand history and replay reuse the custom face artwork', async ({ page }) => {
+  await page.setViewportSize(portrait);
+  await installFixture(page, { deck: 'graphic', cardSample: true });
+  await openHand(page);
+  await page.getByRole('button', { name: 'Hand Log' }).click();
+  await assertSeparatedCardPrint(page.locator('.lastHandBoard .pokerCardFace'));
+  await page.getByRole('button', { name: /replay hand/i }).click();
+  const replay = page.getByRole('dialog', { name: 'Hand #41 replay' });
+  await expect(replay).toBeVisible();
+  await assertSeparatedCardPrint(replay.locator('.replayBoard .pokerCardFace'));
+  await assertSeparatedCardPrint(replay.locator('.replayHole .pokerCardFace'));
+  await screenshot(page, 'cards-replay-portrait');
+});

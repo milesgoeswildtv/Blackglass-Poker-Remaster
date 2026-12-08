@@ -39,3 +39,23 @@
 .lastHandActionEmpty{height:16.6667%;display:grid;place-items:center;color:#776b7e;font-size:clamp(7px,1.5cqw,9px)}
 .lastHandReplayButton:focus-visible,.lastHandRecent button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 @media(max-width:760px){.lastHandPanel{width:min(94vw,620px,calc(70dvh * .6667))}.lastHandHeader b{font-size:clamp(10px,3.25cqw,15px)}.lastHandSummary b{font-size:clamp(8px,2.35cqw,11px)}.lastHandReplayButton{font-size:clamp(9px,2.55cqw,12px)}.lastHandRecent button b{font-size:clamp(8px,2.05cqw,10px)}.lastHandAction>span b{font-size:clamp(7px,1.6cqw,9px)}.lastHandAction time{font-size:clamp(7px,1.45cqw,8px)}.lastHandAction p{font-size:clamp(8px,2cqw,10px)}}
+
+/* The in-game drawer has no background art to size the old positioned panel. */
+.bgDrawer .lastHandPanel { gap: 8px; }
+.bgDrawer .lastHandPanel :is(.lastHandHeader, .lastHandSummary, .lastHandReplayButton, .lastHandMain, .lastHandBoard, .lastHandDetails, .lastHandRecent, .lastHandActions) {
+  position: static;
+  width: auto;
+  height: auto;
+}
+.bgDrawer .lastHandReplayButton { min-height: 36px; }
+.bgDrawer .lastHandMain { gap: 7px; }
+.bgDrawer .lastHandBoard {
+  grid-template: auto / repeat(5, minmax(0, 36px));
+  gap: 4px;
+}
+.bgDrawer .lastHandBoard :is(.card, .lastHandCardSlot) {
+  aspect-ratio: 5 / 7;
+  height: auto !important;
+}
+.bgDrawer :is(.lastHandRecent, .lastHandActions) { max-height: 110px; }
+.bgDrawer :is(.lastHandRecent button, .lastHandAction) { min-height: 24px; }

@@ -240,20 +240,6 @@
 .bgChip { display: block; width: var(--chip-width); grid-area: 1/1; transform: translateY(calc(var(--chip-layer) * -2px)); filter: drop-shadow(0 1px 1px #0005); }
 .bgChip > svg { display: block; width: 100% !important; height: auto !important; }
 
-.bgCardFace { isolation: isolate; color: #151b18 !important; background-color: #f4eee1 !important; border-radius: 4px !important; }
-.bgCardFace.red { color: #8a2539 !important; }
-.bgCardFace .bgCardArtwork { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-.bgCardFace .bgCardIndexBottom { position: absolute; right: 4px; bottom: 4px; transform: rotate(180deg); font-size: .58em; font-style: normal; font-weight: 700; line-height: .84; }
-.tablePage .ftp3Board .bgCardFace, .tablePage .ftp3HeroCards .bgCardFace {
-  background: linear-gradient(145deg, #fffaf0, #e6dfd0) !important;
-  border: 1px solid #f4ecda !important;
-  border-radius: 4px !important;
-  box-shadow: 0 2px 0 #c8c0ac, 0 5px 8px #0009 !important;
-}
-.tablePage .ftp3Board .bgCardFace > b, .tablePage .ftp3HeroCards .bgCardFace > b { position: absolute !important; top: 5px; left: 4px; }
-.tablePage .ftp3Board .bgCardFace > span, .tablePage .ftp3HeroCards .bgCardFace > span { position: absolute !important; top: 1.04em; left: 4px; }
-.tablePage .ftp3SeatCards .bgCardFace > b, .tablePage .ftp3SeatCards .bgCardFace > span { left: 3px; top: 3px; }
-.tablePage .ftp3SeatCards .bgCardFace > span { top: 1em; }
 .bgRevealed .card { animation: bg-card-flip 300ms cubic-bezier(.2,.72,.25,1) both; }
 @keyframes bg-card-flip { from { opacity: .35; rotate: y -75deg; } to { opacity: 1; rotate: y 0deg; } }
 
