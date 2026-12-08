@@ -6,10 +6,10 @@ The baseline is `milesgoeswildtv/Blackglass-Poker-Remaster` at `693041ed9adee266
 
 - `worker/router.js` routes the app to Cloudflare Durable Objects. The table implementation in `worker/app.js` extends the engine in `worker/index.js`. The existing modules handle showdown, betting, time banks and replay, and the tournament coordinator owns multi-table assignment and progression.
 - `src/useTableConnection.js` accepts server snapshots through HTTP and WebSocket. `App.jsx` keeps route, view and action state in React. The presentation reads stack amounts, bets, pots, deadlines, results and visible cards from those snapshots. Opponent faces can render only during a server-authorized showdown reveal. Spectators have their own read-only layout and all nine seats.
-- The existing Discord and Telegram identity, account storage, invite entitlement, profile, cosmetic, Stripe and Telegram Stars paths are preserved. The depicted chip denominations represent the existing play-chip integer amounts.
+- The existing Discord and Telegram identity, account storage, invite entitlement and profile paths are preserved. The depicted chip denominations represent the existing play-chip integer amounts.
 - `TableSurface.jsx` owns stage-relative seats, bets, board and player rendering. The desktop and portrait images use dedicated photography angles and proportional fit. `TableDrawers.jsx` owns the independent club, table/history and chat panels. Panel visibility resets on entering a table. Audio volume and mute continue to use existing local preferences.
 - `useTableMotion.js` animates only presentation using state deltas and public awards. New hands produce face-down trajectories. Board additions reveal, folds move toward the muck point, and authoritative commitments, returns and awarded pot portions have distinct paths. First loads do not replay earlier events. CSS and the animation hook respect reduced motion.
-- `PlayingCard.jsx` and `black-glass-presentation.js` render the standard deck deterministically. SVG pips and reversible courts share the same indices and colors. Existing equipped backs remain supported. `ChipStack.jsx` groups existing amounts into face denominations, caps rendered pieces for clarity, and leaves the full authoritative amount readable beside them.
+- `PlayingCard.jsx` and `black-glass-presentation.js` render the standard deck deterministically. SVG pips and reversible courts share the same indices and colors. Card backs now follow each player’s PØker Appearance skin. `ChipStack.jsx` groups existing amounts into face denominations, caps rendered pieces for clarity, and leaves the full authoritative amount readable beside them.
 - `black-glass.css` defines the live view, drawered layouts, material treatments and shared brand palette. Existing modal, tournament, accessibility and settings behavior is reused. Static legal pages share the palette through `public/legal.css`.
 
 ## Production artwork
@@ -25,7 +25,7 @@ All production runtime paths above are relative to `public/assets/black-glass/`.
 
 The room prompt specified an empty, photoreal brutalist basement with a smoked-glass booth, amber bar, dim metal slat divider and open dark stone floor. The table prompt specified an isolated transparent landscape racetrack with black stitched leather, gunmetal edges and emerald speedcloth. The portrait prompt referenced that render and requested the same materials with the long axis receding vertically. All three prompts excluded people, cards, chips, lettering and live game data. The source PNGs were converted to WebP using Pillow at quality 86, 90 and 88 respectively.
 
-Desktop room, table and default back transfer about 318 KiB combined. Portrait transfers about 234 KiB for those assets. These byte counts exclude the application bundle, existing paid cosmetics and optional sound effects. No 3D runtime or additional frontend dependencies were introduced.
+Desktop room, table and default back transfer about 318 KiB combined. Portrait transfers about 234 KiB for those assets. These byte counts exclude the application bundle and optional sound effects. No 3D runtime or additional frontend dependencies were introduced.
 
 ## Verification
 
@@ -33,10 +33,10 @@ Run `npm test`, `npm run build` and `npx playwright test` from the repository. T
 
 ## Remaining limits
 
-- Gameplay references 01 and 03 were described in the brief and were not included as attachments. The production follows the written direction. The repository has separate prior reference art for Entry Gate and Home.
+- Gameplay references 01 and 03 were described in the brief and were not included as attachments. The production follows the written direction. The repository retains prior Entry Gate reference art.
 - The table contract exposes connection status for the viewing client, plus sit-out status for participants. Per-player network presence is not available in public snapshots. Winning seats and known face-up winning-player cards can be highlighted. The live payload does not identify the five winning cards as a separate set.
 - The game is private and play-chip based. This handoff describes the original visual reconstruction. See `NETWORK-ENTRY.md` for the later sign-in, lobby, and hosting changes. The build adds no public table directory or unsupported social and economic systems.
-- Browser tests use local fixtures for external identity, checkout and reconnect traffic. Production Discord, Telegram and Stripe were not contacted. No deployment or infrastructure changes were made.
+- Browser tests use local fixtures for external identity and reconnect traffic. Production identity providers were not contacted. No deployment or infrastructure changes were made.
 
 ## Recorded results
 

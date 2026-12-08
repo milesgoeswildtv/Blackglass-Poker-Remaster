@@ -55,7 +55,6 @@ export async function handleAuthApi(req,env){const u=new URL(req.url),c=config(e
  if(u.pathname==='/api/auth/me'&&req.method==='GET'){const identity=await authenticatedIdentity(req,env);if(!identity)return json({error:'Not logged in.'},401);const profile=await accountRequest(env,identity,'/profile'),safe=publicIdentity(identity),canonicalAccountId=String(profile?.canonicalId||identity.id),ownerAccountId=String(env?.CRASHOUT_OWNER_ACCOUNT_ID||'').trim(),ownerToolsConfigured=!!ownerAccountId;const grant=await hostingGrant(env,identity,profile?.account),hostAccess=grant===null?null:Boolean(grant);return json({hostAccess,identity:safe,discord:safe.provider==='discord'?safe:null,telegram:safe.provider==='telegram'?safe:null,account:profile?.account||null,canonicalAccountId,ownerToolsConfigured,ownerTools:ownerToolsConfigured&&canonicalAccountId===ownerAccountId,testBotToolsEnabled:testBotToolsEnabled(env)})}
  if(u.pathname==='/api/crashout/link')return json({error:'Not found.'},404);
  if(u.pathname==='/api/auth/logout'&&req.method==='POST')return json({ok:true},200,{'set-cookie':clearCookie(SESSION_COOKIE)});
- if(u.pathname==='/api/account/equip'&&req.method==='POST'){const identity=await authenticatedIdentity(req,env);if(!identity)return json({error:'PØker login required.'},401);let body={};try{body=await req.json()}catch{}const result=await accountRequest(env,identity,'/equip',{cosmetic:body.cosmetic});return json(result||{error:'Account storage unavailable.'},result?.error?403:200)}
  if(u.pathname==='/api/account/notifications'&&req.method==='POST'){const identity=await authenticatedIdentity(req,env);if(!identity)return json({error:'PØker login required.'},401);let body={};try{body=await req.json()}catch{}const result=await accountRequest(env,identity,'/notifications/preferences',{notifications:body.notifications||{}});return json(result||{error:'Account storage unavailable.'},result?.error?400:200)}
  return null}
 function gameApi(path){return path.startsWith('/api/tables')||path.startsWith('/api/tournaments')}
@@ -81,10 +80,9 @@ export async function gatePokerRequest(req,env){
  const hostKind=req.method==='POST'&&u.pathname==='/api/tables'?'table':req.method==='POST'&&u.pathname==='/api/tournaments'?'tournament':null;
  let body={},needsBody=!!field||isAction||isRecover;
  if(needsBody)try{body=await req.clone().json()}catch{}
- let profile=null,equipped='default',hostReservationId=null;
+ let profile=null,hostReservationId=null;
  if(field||isAction){
   try{profile=await accountRequest(env,identity,'/profile')}catch(error){return{response:json({error:error.message||'Account unavailable.'},error.status||503)}}
-  equipped=String(profile?.account?.equipped||'default');
  }
  if(hostKind){
   const grant=await hostingGrant(env,identity,profile?.account);
@@ -102,10 +100,9 @@ export async function gatePokerRequest(req,env){
   }
  }
  const avatarUrl=String(profile?.account?.links?.discord?.avatarUrl||profile?.account?.links?.telegram?.avatarUrl||identity.avatarUrl||'').trim();
- if(field){body[field]=identity.displayName||identity.username||'Player';body.accountId=canonicalId;body.cosmetic=equipped;body.avatarUrl=avatarUrl}if(isRecover)body.accountId=canonicalId
+ if(field){body[field]=identity.displayName||identity.username||'Player';body.accountId=canonicalId;body.avatarUrl=avatarUrl}if(isRecover)body.accountId=canonicalId
  if(isAction){body.avatarUrl=avatarUrl;body.displayName=identity.displayName||identity.username||'Player'}
  if(isAction&&String(body.type||'')==='addbot'){if(!testBotToolsEnabled(env))return{request:req,response:json({error:'Test bot tools are disabled.'},403),identity,canonicalId,hostKind};const ownerAccountId=String(env?.CRASHOUT_OWNER_ACCOUNT_ID||'').trim();if(ownerAccountId&&String(canonicalId)!==ownerAccountId)return{request:req,response:json({error:'Test bot tools are restricted to the Crashout owner account.'},403),identity,canonicalId,hostKind}}
- if(isAction&&String(body.type||'')==='cosmetic'){const requested=String(body.cosmetic||body.amount||'default');if(requested!==equipped)return{request:req,response:json({error:'Equip that booster from your PØker profile before using it at the table.'},403),identity,canonicalId,hostKind};body.cosmetic=equipped}
  if(!needsBody)return{request:req,response:null,identity,canonicalId,hostKind};
  const headers=new Headers(req.headers);headers.set('content-type','application/json');return{request:new Request(req.url,{method:req.method,headers,body:JSON.stringify(body),redirect:req.redirect}),response:null,identity,canonicalId,hostKind,hostReservationId}
 }

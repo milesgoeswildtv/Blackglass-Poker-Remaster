@@ -23,7 +23,7 @@ export async function handlePracticeApi(req, env) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        name: identity.displayName, avatarUrl: identity.avatarUrl, cosmetic: profile.account?.equipped
+        name: identity.displayName, avatarUrl: identity.avatarUrl
       })
     }));
   }
@@ -34,11 +34,6 @@ export async function handlePracticeApi(req, env) {
     if (body.type === 'profile') {
       body.displayName = identity.displayName;
       body.avatarUrl = identity.avatarUrl;
-    }
-    if (body.type === 'cosmetic') {
-      const profile = await accountRequest(env, identity, '/profile').catch(() => null);
-      const equipped = profile?.account?.equipped || 'default';
-      if (body.cosmetic !== equipped) return json({ error: 'Equip this cosmetic in your account first.' }, 403);
     }
     return stub.fetch(new Request('https://table/action', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)

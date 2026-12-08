@@ -25,6 +25,7 @@ export default{async fetch(req,env){
  }
  const m=u.pathname.match(/^\/api\/tables\/([A-Z0-9]{6})(?:\/(join|action|ws))?$/);
  if(m){const stub=env.TABLES.get(env.TABLES.idFromName(m[1])),path=m[2]==='ws'?'websocket':m[2]||'state';return stub.fetch(new Request(`https://table/${path}${u.search}`,{method:req.method,headers:req.headers,body:req.method==='GET'?undefined:req.body,duplex:req.body?'half':undefined}))}
+ if(u.pathname.startsWith('/api/'))return json({error:'Not found.'},404);
  return env.ASSETS.fetch(req);
 }};
 

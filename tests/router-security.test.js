@@ -39,3 +39,22 @@ test('the authenticated SHYST bridge remains available to redeem SHYST admin key
  assert.deepEqual(paths,['/prepare','/redeem']);
  assert.equal((await response.json()).keyId,'record');
 });
+
+test('retired storefront routes return JSON 404 instead of reaching assets or checkout', async () => {
+  const env = { ASSETS: { fetch: () => assert.fail('API route hit the SPA fallback') } };
+  const routes = [
+    ['GET', '/api/shop/catalog'],
+    ['GET', '/api/shop/stars/catalog'],
+    ['POST', '/api/shop/checkout'],
+    ['POST', '/api/shop/webhook'],
+    ['POST', '/api/shop/refund'],
+    ['POST', '/api/shop/stars/invoice'],
+    ['POST', '/api/telegram/webhook'],
+    ['POST', '/api/account/equip']
+  ];
+  for (const [method, path] of routes) {
+    const response = await router.fetch(new Request('https://poker.test' + path, { method }), env, {});
+    assert.equal(response.status, 404, path);
+    assert.deepEqual(await response.json(), { error: 'Not found.' }, path);
+  }
+});

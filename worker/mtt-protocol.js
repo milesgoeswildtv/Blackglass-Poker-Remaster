@@ -3,7 +3,7 @@ function int(v,fallback=0){const n=Math.trunc(Number(v));return Number.isFinite(
 function isNonNegativeInteger(v){const n=Number(v);return Number.isInteger(n)&&n>=0}
 function isPositiveInteger(v){const n=Number(v);return Number.isInteger(n)&&n>=1}
 function rowStats(stats={}){return{handsPlayed:Math.max(0,int(stats.handsPlayed)),handsWon:Math.max(0,int(stats.handsWon)),vpipHands:Math.max(0,int(stats.vpipHands)),pfrHands:Math.max(0,int(stats.pfrHands)),biggestPotWon:Math.max(0,int(stats.biggestPotWon)),knockouts:Math.max(0,Number(stats.knockouts)||0),chipsWon:Math.max(0,int(stats.chipsWon))}}
-function canonicalRow(row={}){const avatarUrl=/^https:\/\//i.test(String(row.avatarUrl||''))?String(row.avatarUrl).slice(0,2048):null;return{id:String(row.id||''),ownershipGeneration:Math.max(1,int(row.ownershipGeneration,1)),chips:Math.max(0,int(row.chips)),eliminated:!!row.eliminated,sittingOut:!!row.sittingOut,timeBankMs:normalizeTimeBankMs(row.timeBankMs),handStartChips:Math.max(0,int(row.handStartChips)),stats:rowStats(row.stats),cosmetic:String(row.cosmetic||'default'),avatarUrl}}
+function canonicalRow(row={}){const avatarUrl=/^https:\/\//i.test(String(row.avatarUrl||''))?String(row.avatarUrl).slice(0,2048):null;return{id:String(row.id||''),ownershipGeneration:Math.max(1,int(row.ownershipGeneration,1)),chips:Math.max(0,int(row.chips)),eliminated:!!row.eliminated,sittingOut:!!row.sittingOut,timeBankMs:normalizeTimeBankMs(row.timeBankMs),handStartChips:Math.max(0,int(row.handStartChips)),stats:rowStats(row.stats),avatarUrl}}
 
 export function validateBoundaryShape(report={}){
  if(!Array.isArray(report.players))throw Error('Table report players required.');
@@ -26,10 +26,19 @@ export function boundaryFingerprint(report){
  return JSON.stringify({reportGeneration:r.reportGeneration,boundarySequence:r.boundarySequence,handNumber:r.handNumber,completedAt:r.completedAt,status:r.status,nextBigBlindPlayerId:r.nextBigBlindPlayerId,players});
 }
 
+function matchesBoundaryFingerprint(previous, next) {
+ if (previous === next) return true;
+ try {
+  return boundaryFingerprint(JSON.parse(previous)) === next;
+ } catch {
+  return false;
+ }
+}
+
 export function validateBoundaryHeader(table,rawReport){
  if(!table)throw Error('Tournament table not found.');
  const report=normalizeBoundaryReport(rawReport,table.reportGeneration||1),last=Math.max(0,int(table.lastBoundarySequence)),fingerprint=boundaryFingerprint(report);
- if(report.boundarySequence===last){if(last>0&&fingerprint===table.lastBoundaryFingerprint)return{kind:'duplicate',report,fingerprint};throw Error('Conflicting duplicate tournament boundary report.');}
+ if(report.boundarySequence===last){if(last>0&&matchesBoundaryFingerprint(table.lastBoundaryFingerprint,fingerprint))return{kind:'duplicate',report,fingerprint};throw Error('Conflicting duplicate tournament boundary report.');}
  if(report.boundarySequence<last)throw Error('Stale tournament boundary report.');
  if(report.boundarySequence!==last+1)throw Error(`Tournament boundary sequence gap: expected ${last+1}, received ${report.boundarySequence}.`);
  if(report.reportGeneration!==Math.max(1,int(table.reportGeneration,1)))throw Error('Tournament table report generation is stale.');

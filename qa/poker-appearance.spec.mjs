@@ -34,7 +34,6 @@ async function installFixture(page, { skin = 'default', mode = 'hand', signedIn 
     calls.push(path);
     if (path === '/api/auth/me') return route.fulfill(signedIn ? { json: reviewAccount } : { status: 401, json: {} });
     if (path === '/api/hosted-games') return route.fulfill({ json: { games: reviewGames } });
-    if (path === '/api/shop/catalog') return route.fulfill({ json: { configured: false, products: [] } });
     if (path.endsWith('/recover')) return route.fulfill({ status: 404, json: { error: 'No seat exists.' } });
     if (path.startsWith(`/api/tables/${code}`)) return route.fulfill({ json: state });
     return route.fulfill({ status: 404, json: { error: 'Review fixture has no response for this route.' } });

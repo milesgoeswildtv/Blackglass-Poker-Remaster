@@ -73,7 +73,7 @@ The list shows key id, type, creation time, whether the key is unused, bound, or
 
     {"accountId":"<canonical-account-id>"}
 
-This removes permanent-host status, unused host credits, and outstanding host reservations. It does not delete the player's account, stats, cosmetics, or private-game invitations.
+This removes permanent-host status, unused host credits, and outstanding host reservations. It does not delete the player's account, stats or private-game invitations.
 
 ## Account linking
 

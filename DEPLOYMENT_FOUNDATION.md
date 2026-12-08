@@ -10,7 +10,7 @@ may hold reference artifacts, but it is not a functional poker runtime.
 Do not hardcode or guess the hostname. Before deployment, an Afterdarklabs account
 administrator must copy the active hostname from the existing Worker's dashboard,
 confirm that it belongs to `blackglass-poker-remaster`, and use that exact origin
-for browser checks, the Discord callback, and the Stripe webhook endpoint.
+for browser checks and the identity callback.
 
 ## State-preserving deployment rules
 

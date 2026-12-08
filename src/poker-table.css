@@ -89,7 +89,7 @@ html[data-poker-skin] .tablePage .ftp3SeatPlaque,html[data-poker-skin] .tablePag
  display:flex!important;align-items:center;min-height:var(--seat-label-height)!important;height:auto!important;box-sizing:border-box;
  width:100%!important;padding:4px 6px 4px calc(var(--seat-avatar) + 8px)!important;min-width:0!important;
  border:1px solid var(--p-border)!important;border-radius:var(--p-radius)!important;color:var(--p-fg)!important;
- box-shadow:0 3px 8px #0007!important;background:var(--player-plaque,linear-gradient(155deg,var(--p-raised),var(--p-panel) 76%)) center/100% 100% no-repeat!important
+ box-shadow:0 3px 8px #0007!important;background:linear-gradient(155deg,var(--p-raised),var(--p-panel) 76%) center/100% 100% no-repeat!important
 }
 html[data-poker-skin] .tablePage .ftp3HeroPlaque{min-height:var(--hero-plaque-height)!important}
 html[data-poker-skin] .tablePage .ftp3SeatCopy{display:grid;gap:0;width:100%;min-width:0}
@@ -168,7 +168,7 @@ html[data-poker-skin] .pokerCardFace > .pokerCenterPip{
 html[data-poker-skin] .pokerCardFace .bgCardIndexBottom{display:none}
 html[data-poker-deck="graphic"] .pokerCardFace .bgCardIndexBottom{display:block;right:7%;bottom:6%}
 html[data-poker-deck="graphic"] .pokerCardFace > .pokerCenterPip{color:inherit;opacity:.66;transform:translate(-50%,-50%)!important;font-size:1.6em!important;top:56%!important}
-html[data-poker-skin] .tablePage .pokerCardBack:not([data-owned-back]){
+html[data-poker-skin] .tablePage .pokerCardBack{
  position:relative!important;background:var(--p-ornament),var(--p-back)!important;border:1px solid var(--p-metal)!important;border-radius:4px!important
 }
 .pokerBackGlyph{position:absolute;inset:15%;display:grid;place-items:center;border:1px solid var(--p-metal);border-radius:2px}

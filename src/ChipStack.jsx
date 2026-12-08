@@ -1,8 +1,5 @@
 import React from 'react';
-import { chipFor, normalizeCosmetic } from './assets.js';
 import { chipBreakdown } from './black-glass-presentation.js';
-
-const cosmeticColor = { 1: 'black', 5: 'red', 25: 'green', 100: 'black', 500: 'purple', 1000: 'blue' };
 
 function ClayChip({ clay, value }) {
   return <svg viewBox="0 0 40 29" aria-hidden="true">
@@ -17,16 +14,15 @@ function ClayChip({ clay, value }) {
   </svg>;
 }
 
-export function ChipStack({ amount, player }) {
+export function ChipStack({ amount }) {
   const groups = chipBreakdown(amount);
   if (!groups.length) return null;
-  const cosmetic = normalizeCosmetic(player?.cosmetic) !== 'default';
   const summary = groups.map(({ value, count }) => `${count.toLocaleString()} × ${value.toLocaleString()}`).join(', ');
   return <span className="bgChipStack" aria-hidden="true" title={summary}>
     {groups.slice(0, 3).map(({ value, count, clay }) => <span className="bgChipColumn" key={value}>
       {Array.from({ length: Math.min(count, 3) }, (_, index) => <span className="bgChip"
         style={{ '--chip-layer': index }} key={index}>
-        {cosmetic ? <img src={chipFor(player, cosmeticColor[value])} alt=""/> : <ClayChip clay={clay} value={value}/>}
+        <ClayChip clay={clay} value={value}/>
       </span>)}
     </span>)}
   </span>;

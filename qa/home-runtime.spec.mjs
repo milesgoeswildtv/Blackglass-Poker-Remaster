@@ -14,8 +14,6 @@ function accountFixture(displayName = 'Miles QA') {
       avatarUrl: ''
     },
     account: {
-      equipped: 'default',
-      inventory: ['default', 'deadMansHand', 'regalia', 'constellation'],
       notifications: {},
       links: {},
       access: {
@@ -75,7 +73,7 @@ async function openHome(page, displayName = 'Miles QA') {
   await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
   await expect(page.getByRole('button', { name: /CREATE GAME/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /QA Host/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /BOOSTER SHOP/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Play bots/i })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const mobile = (page.viewportSize()?.width || 1440) <= 760;
   await waitForImageAssets(page, [
@@ -83,8 +81,7 @@ async function openHome(page, displayName = 'Miles QA') {
     '/assets/remaster/entry-gate/CRASHOUT_LOGO.PNG',
     '/assets/remaster/homescreen/CRASHOUT_PLAYER_IDENTITY.PNG',
     '/assets/remaster/homescreen/CRASHOUT_CREATE_GAME_PANEL.PNG',
-    '/assets/remaster/homescreen/CRASHOUT_JOIN_GAME_PANEL.PNG',
-    '/assets/remaster/homescreen/CRASHOUT_BOOSTER_PANEL.PNG'
+    '/assets/remaster/homescreen/CRASHOUT_JOIN_GAME_PANEL.PNG'
   ]);
   expect(unexpected).toEqual([]);
 }
@@ -137,11 +134,11 @@ for (const [name, width, height] of [
   });
 }
 
-test('Booster Shop label meets locked contrast in real computed CSS', async ({ page }) => {
+test('Practice CTA label meets WCAG AA contrast', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openHome(page);
-  const shop = page.getByRole('button', { name: /BOOSTER SHOP/i });
-  const values = await shop.evaluate(button => {
+  const practice = page.getByRole('link', { name: /Play bots/i });
+  const values = await practice.evaluate(button => {
     const label = button;
     const labelStyle = getComputedStyle(label);
     const buttonStyle = getComputedStyle(button);
@@ -299,8 +296,6 @@ test('PØker artwork is wired into entry and lobby and historical approved asset
     '/assets/remaster/entry-gate/CRASHOUT_MOBILE_BG.PNG',
     '/assets/remaster/entry-gate/CRASHOUT_PRIMARY_ACTION.PNG',
     '/assets/remaster/entry-gate/UTILITY_INFO_BADGE.PNG',
-    '/assets/remaster/homescreen/CRASHOUT_APPROVED_HOMESCREEN_REFERENCE.PNG',
-    '/assets/remaster/homescreen/CRASHOUT_BOOSTER_PANEL.PNG',
     '/assets/remaster/homescreen/CRASHOUT_CREATE_GAME_PANEL.PNG',
     '/assets/remaster/homescreen/CRASHOUT_DESKTOP_BG.PNG',
     '/assets/remaster/homescreen/CRASHOUT_INPUT_FIELD.PNG',

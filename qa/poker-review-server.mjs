@@ -53,7 +53,6 @@ const server = await preview({
         if (url.pathname === '/api/telegram/config') return json(200, { enabled: false });
         if (!mode) return json(401, { error: 'Open a signed-in fixture from /review.' });
         if (url.pathname === '/api/hosted-games') return json(200, { games: reviewGames });
-        if (url.pathname === '/api/shop/catalog') return json(200, { configured: false, products: [] });
         if (url.pathname === `/api/tables/${code}` && req.method === 'GET') {
           const seated = url.searchParams.get('token') === token;
           if (!seated) return json(200, reviewState('room'));

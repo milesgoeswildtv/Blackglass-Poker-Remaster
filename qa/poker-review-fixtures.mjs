@@ -8,7 +8,7 @@ export const reviewAccount = {
   hostAccess: true,
   canonicalAccountId: 'review-account',
   identity: { provider: 'network', displayName: 'Protocol', username: 'protocol' },
-  account: { equipped: 'default', inventory: ['default', 'regalia'], stats: {}, links: {}, purchases: [] },
+  account: { stats: {}, links: {} },
   testBotToolsEnabled: false
 };
 export const reviewGames = [{ code, kind: 'table', host: 'Nova', seated: 7, capacity: 9 }];
@@ -25,7 +25,6 @@ export function reviewState(mode = 'hand', now = Date.now()) {
     bet: !entry && !result ? [40, 140, 0, 380, 80, 0, 260, 480][index] : 0,
     cards: entry ? [] : index === 0 ? ['As', 'Kd']
       : result && index === 4 ? ['Ac', 'Kh'] : result && index === 7 ? ['Qs', 'Qh'] : ['', ''],
-    cosmetic: 'default',
     turn: !result && !entry && index === 0,
     folded: !entry && index === 2,
     sittingOut: false,

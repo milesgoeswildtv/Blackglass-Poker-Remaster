@@ -8,12 +8,12 @@ import'./afterdark-preview.css';
 const noop=()=>{};
 const CODE='CR8OUT';
 const players=[
- {id:'hero',name:'MILES',chips:8420,bet:0,turn:true,folded:false,eliminated:false,sittingOut:false,host:true,cards:['A♥','K♠'],timeBankMs:45000,cosmetic:'default'},
- {id:'p1',name:'RUBY',chips:6110,bet:120,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[],cosmetic:'default'},
- {id:'p2',name:'ZERO',chips:4950,bet:120,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[],cosmetic:'default'},
- {id:'p3',name:'PSYCHEE',chips:7230,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[],cosmetic:'default'},
- {id:'p4',name:'DROOPY',chips:3280,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[],cosmetic:'default'},
- {id:'p5',name:'MICHAEL',chips:9870,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[],cosmetic:'default'}
+ {id:'hero',name:'MILES',chips:8420,bet:0,turn:true,folded:false,eliminated:false,sittingOut:false,host:true,cards:['A♥','K♠'],timeBankMs:45000},
+ {id:'p1',name:'RUBY',chips:6110,bet:120,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[]},
+ {id:'p2',name:'ZERO',chips:4950,bet:120,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[]},
+ {id:'p3',name:'PSYCHEE',chips:7230,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[]},
+ {id:'p4',name:'DROOPY',chips:3280,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[]},
+ {id:'p5',name:'MICHAEL',chips:9870,bet:0,turn:false,folded:false,eliminated:false,sittingOut:false,cards:[]}
 ];
 const hero=players[0];
 const baseState={players,viewer:{type:'player',name:'MILES'},smallBlind:25,bigBlind:50,handNumber:42,board:['A♣','7♦','2♠'],pot:640,livePots:[{amount:640}],street:'flop',started:true,paused:false,currentBet:120,toCall:120,raiseTo:300,canRaise:true,canAllIn:true,lastResult:{},handHistory:[],chat:[]};
@@ -27,7 +27,6 @@ const SLOT_DEFS={
   'poker.hostBar':{selector:'.homeHostIdentity',assetMode:'background'},
   'poker.create':{selector:'.homePlayPair .homeActionPrimary:first-child',assetMode:'background'},
   'poker.join':{selector:'.homePlayPair .homeActionPrimary:nth-child(2)',assetMode:'background'},
-  'poker.shop':{selector:'.homeActionShop',assetMode:'background'},
   'poker.utility':{selector:'.homeUtilityEntry'},
   'poker.background':{selector:'.homeShell',assetMode:'cssVar',assetName:'--home-bg'}
  },
@@ -172,7 +171,7 @@ function depth(el){let n=0;for(let p=el;p;p=p.parentElement)n++;return n}
 function HomePreview(){
  return <main className="homeShell"><div className="homeFrame">
   <header className="homeTopline"><div className="homeBrand"><h1>PØker</h1><p>Private tables • Tournaments • Invite only.</p></div><button className="homeIdentityTicket" type="button"><span className="homeIdentityAvatar"><i>MH</i></span><span className="homeIdentityCopy"><strong>Miles</strong><small>@milesgoeswild</small></span><span className="homeIdentityAction">PROFILE</span></button></header>
-  <section className="homeHero"><div className="homeAssetEntry"><div className="homeHostBoard"><div className="homeHostIdentity"><span>HOST ACCESS</span><strong>Miles</strong><small>Permanent Host</small></div><div className="homePlayPair"><button type="button" className="homeAction homeActionPrimary"><small>OPEN A ROOM</small><b>CREATE GAME</b><span>Quick Table or Tournament</span></button><button type="button" className="homeAction homeActionPrimary"><small>USE A CODE</small><b>JOIN GAME</b><span>Six-character private game code</span></button></div><button type="button" className="homeAction homeActionShop"><span className="homeActionIndex">03</span><span><small>COSMETICS + BOOSTERS</small><b>BOOSTER SHOP</b></span><em>OPEN →</em></button></div></div></section>
+  <section className="homeHero"><div className="homeAssetEntry"><div className="homeHostBoard"><div className="homeHostIdentity"><span>HOST ACCESS</span><strong>Miles</strong><small>Permanent Host</small></div><div className="homePlayPair"><button type="button" className="homeAction homeActionPrimary"><small>OPEN A ROOM</small><b>CREATE GAME</b><span>Quick Table or Tournament</span></button><button type="button" className="homeAction homeActionPrimary"><small>USE A CODE</small><b>JOIN GAME</b><span>Six-character private game code</span></button></div></div></div></section>
   <section className="homeUtilityEntry"><button type="button"><span>ENGINE + FAIRNESS</span><small>Architecture, fairness and published mass-simulation audit</small><em>OPEN REPORT →</em></button></section>
   <footer className="homeFooter"><div className="homeLegal"><span>PØker</span><span>PRIVATE PLAY-CHIP POKER • CRASHOUT ACCOUNT REQUIRED</span></div></footer>
  </div></main>;

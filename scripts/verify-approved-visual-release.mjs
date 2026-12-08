@@ -4,11 +4,18 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const approved = {
-  'src/black-glass.css': '74f51377ddc5ff7a6f40ab1f50b68baa0ef0b652',
-  'src/home.css': '395fdc1e2b69feeb20a8369e34e5b6356be414ea',
+  'src/black-glass.css': 'c8b07453ec21ff5b0ddc0feaef9cef3e0654657a',
+  'src/home.css': 'd4b5cac2e122a9b3beed9784f5c1823c6369e9ff',
   'src/private-access.css': '11d02619b4505939dab2b5c9a648c7863684fb2d'
 };
 const requiredAssets = {
+  'assets/poker-appearance/baddie.webp': '668f158802213461fe94264ac5e490930ac5d878',
+  'assets/poker-appearance/default.webp': 'f850eb25f6e57d930b950b929c0c1f9d7aaaf332',
+  'assets/poker-appearance/junkie.webp': 'd04a3928416195e373c6ecf41044f45970b6690e',
+  'assets/poker-appearance/neon.webp': '10afb904475e31a196679876723c6a0a39c454a7',
+  'assets/poker-appearance/royalty.webp': '85cbf5209e8627bb93a4d1f5f910be2d96bb8755',
+  'assets/poker-appearance/satanic.webp': 'f54cc6ea0681d24d02867ba8a11470c767662078',
+  'assets/poker-appearance/social.webp': 'eec9886de76c4f85d5e166e86c563831d53053f9',
   'assets/black-glass/cards/obsidian.svg': 'b6c47ef9950451485d64429ddbb378e7e8531053',
   'assets/black-glass/environments/club-room.webp': '2c3fcde381caab280d6872b23f1f3695f1a153c1',
   'assets/black-glass/tables/gunmetal-landscape.webp': '19f77c16f87f636d4d6603513254b5e01bef0d7b',
@@ -23,8 +30,6 @@ const requiredAssets = {
   'assets/remaster/entry-gate/CRASHOUT_MOBILE_BG.PNG': '1272fc256f8613473cea5c98f541c4ed622969f5',
   'assets/remaster/entry-gate/CRASHOUT_PRIMARY_ACTION.PNG': 'a6d64912acb261b0678576acf8f1dd21b7820801',
   'assets/remaster/entry-gate/UTILITY_INFO_BADGE.PNG': '1718cf294ba86af124d0e578ed81b65a09abc144',
-  'assets/remaster/homescreen/CRASHOUT_APPROVED_HOMESCREEN_REFERENCE.PNG': '9c1380927ad774cc0ed7462798e85ef9fb7c6ffc',
-  'assets/remaster/homescreen/CRASHOUT_BOOSTER_PANEL.PNG': '7b724906f5fc5345a12528630ed857364ed0daf4',
   'assets/remaster/homescreen/CRASHOUT_CREATE_GAME_PANEL.PNG': '5b64bf92400e5474a7913daf63014aeef879897d',
   'assets/remaster/homescreen/CRASHOUT_DESKTOP_BG.PNG': '2c81b8717e4dc4fbf878392d7266583a296a8053',
   'assets/remaster/homescreen/CRASHOUT_INPUT_FIELD.PNG': '48468b532e6bb111467d4c99d19cc19f4630e644',
@@ -56,7 +61,6 @@ const requiredCssMarkers = [
   '/assets/remaster/homescreen/CRASHOUT_DESKTOP_BG.PNG',
   '/assets/remaster/homescreen/CRASHOUT_CREATE_GAME_PANEL.PNG',
   '/assets/remaster/homescreen/CRASHOUT_JOIN_GAME_PANEL.PNG',
-  '/assets/remaster/homescreen/CRASHOUT_BOOSTER_PANEL.PNG',
   '/assets/remaster/homescreen/CRASHOUT_PLAYER_IDENTITY.PNG'
 ];
 for (const marker of requiredCssMarkers) {
