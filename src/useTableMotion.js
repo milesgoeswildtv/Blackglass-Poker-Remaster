@@ -51,7 +51,7 @@ export function useTableMotion(state) {
     };
     const before = previous.current;
     previous.current = current;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = document.documentElement.dataset.pokerMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!before || !current.started || reduced) return;
 
     const stage = layer.closest('.ftp3Stage');

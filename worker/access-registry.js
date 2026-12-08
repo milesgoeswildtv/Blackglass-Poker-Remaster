@@ -35,7 +35,7 @@ export class AccessRegistry{
   const ticket=String(body.ticket||''),accountId=String(body.accountId||'');if(!ticket||!accountId)throw Object.assign(Error('Complete key redemption required.'),{status:400});
   const pending=await this.state.storage.get('ticket:'+ticket);if(!pending||Number(pending.expiresAt||0)<Date.now()){if(pending)await this.state.storage.delete('ticket:'+ticket);throw Object.assign(Error('Host key session expired. Enter the key again.'),{status:410})}
   const record=await this.keyRecordByHash(pending.hash);if(!record||record.revokedAt)throw Object.assign(Error('This host key is no longer available.'),{status:403});
-  if(record.boundAccountId&&String(record.boundAccountId)!==accountId)throw Object.assign(Error('This host key is linked to another Crashout Poker account.'),{status:409});
+  if(record.boundAccountId&&String(record.boundAccountId)!==accountId)throw Object.assign(Error('This host key is linked to another PØker account.'),{status:409});
   const alreadyBound=!!record.boundAccountId;if(!alreadyBound){record.boundAccountId=accountId;record.boundAt=Date.now();await this.state.storage.put('key:'+pending.hash,record)}
   await this.state.storage.delete('ticket:'+ticket);
   return{keyId:record.id,type:record.type,alreadyBound,boundAccountId:String(record.boundAccountId||accountId)};

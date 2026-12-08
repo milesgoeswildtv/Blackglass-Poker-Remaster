@@ -28,7 +28,7 @@ export default function DesktopQA(){
    <div className="desktopQaMeta"><span>{preset.label}</span><span>{Math.round(scale*100)}% scale</span><span>Swipe to pan when zoomed</span></div>
    <div className="desktopQaScroll">
     <div className="desktopQaCanvas" style={{width:preset.width*scale,height:preset.height*scale}}>
-     <iframe ref={iframeRef} title="Crashout Poker desktop QA" src={src} style={{width:preset.width,height:preset.height,transform:`scale(${scale})`}}/>
+     <iframe ref={iframeRef} title="PØker desktop QA" src={src} style={{width:preset.width,height:preset.height,transform:`scale(${scale})`}}/>
     </div>
    </div>
   </section>

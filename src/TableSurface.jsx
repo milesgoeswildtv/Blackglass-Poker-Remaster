@@ -2,7 +2,9 @@ import React from 'react';
 import { Card } from './PlayingCard.jsx';
 import { ClubMark } from './TableDrawers.jsx';
 import { ChipStack } from './ChipStack.jsx';
-import { assets, avatarFrameFor, cardBackFor, normalizeCosmetic, plaqueFor } from './assets.js';
+import { avatarFrameFor, cardBackFor, normalizeCosmetic, plaqueFor } from './assets.js';
+import { AppearanceButton } from './Appearance.jsx';
+import { Wordmark } from './PokerPreview.jsx';
 import { useTableMotion } from './useTableMotion.js';
 import './gameplay.css';
 import './pregame.css';
@@ -15,10 +17,16 @@ const SLOT_PRESETS = {
   4: [[10, 40], [29, 9], [71, 9], [90, 40]],
   5: [[13, 73], [10, 35], [50, 6], [90, 35], [87, 73]],
   6: [[15, 76], [7, 42], [28, 8], [72, 8], [93, 42], [85, 76]],
-  7: [[15, 76], [7, 49], [19, 20], [50, 6], [81, 20], [93, 49], [85, 76]],
-  8: [[21, 79], [6, 55], [9, 28], [31, 7], [69, 7], [91, 28], [94, 55], [79, 79]],
-  9: [[21, 79], [6, 55], [9, 28], [31, 7], [69, 7], [91, 28], [94, 55], [79, 79], [50, 91]]
+  7: [[14, 75], [10, 40], [24, 15], [50, 10], [76, 15], [90, 40], [86, 75]],
+  8: [[15, 80], [7, 54], [10, 29], [32, 10], [68, 10], [90, 29], [93, 54], [85, 80]],
+  9: [[15, 79], [7, 52], [10, 27], [31, 9], [69, 9], [90, 27], [93, 52], [85, 79], [50, 90]]
 };
+const PORTRAIT_SLOTS = {
+  7: [[15, 75], [15, 37], [17, 15], [50, 9], [83, 15], [85, 37], [85, 75]],
+  8: [[15, 79], [15, 36], [17, 20], [34, 8], [66, 8], [83, 20], [85, 36], [85, 79]],
+  9: [[15, 79], [15, 36], [17, 20], [34, 8], [66, 8], [83, 20], [85, 36], [85, 79], [50, 91]]
+};
+const ownedBack = player => normalizeCosmetic(player?.cosmetic) === 'default' ? undefined : cardBackFor(player);
 
 const formatChips = value => Number(value || 0).toLocaleString();
 
@@ -52,8 +60,9 @@ function opponentEntries(players, me) {
   const origin = me ? players.findIndex(player => player.id === me.id) : -1;
   const entries = origin < 0 ? players : [...players.slice(origin + 1), ...players.slice(0, origin)];
   const slots = SLOT_PRESETS[entries.length] || [];
-  return entries.slice(0, slots.length).map((player, seatIndex) => ({
-    player, seatIndex, index: players.indexOf(player), xy: slots[seatIndex]
+  const mobileSlots = PORTRAIT_SLOTS[entries.length] || slots.map(([x, y]) => [Math.max(15, Math.min(85, x)), Math.max(9, y)]);
+  return entries.map((player, seatIndex) => ({
+    player, seatIndex, index: players.indexOf(player), xy: slots[seatIndex], mobile: mobileSlots[seatIndex]
   }));
 }
 
@@ -64,15 +73,16 @@ export function TableTopbar({ code, state, onExit, showRoom, onToggleRoom, panel
   return <header className="ftp3Header">
     <div className="bgTableBrand">
       <button type="button" className="ftp3Back" onClick={onExit} aria-label="Back to lobby"><ClubMark/></button>
-      <div><strong>BLACK GLASS<span> POKER</span></strong><small>CRASHØUT NETWØRK</small></div>
+      <Wordmark/>
     </div>
     <div className="ftp3HeaderBrand">
       <strong>{formatChips(state.smallBlind)} / {formatChips(state.bigBlind)} NLH</strong>
-      <span>Table {code} <i/> Hand #{state.handNumber || 0}</span>
+      <span title={`Table ${code}, hand ${state.handNumber || 0}`}>{code} · #{state.handNumber || 0}</span>
     </div>
     <div className="bgTableNavigation">
       {realtime !== 'live' && <span role="status" className="bgConnection">Reconnecting</span>}
       <button type="button" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
+      <AppearanceButton/>
       {panelsOpen && <button type="button" className="bgImmersion" onClick={onImmersion} aria-label="Return to immersion" title="Return to immersion"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>}
     </div>
   </header>;
@@ -90,22 +100,20 @@ function Bet({ amount, player, className = '' }) {
 }
 
 function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestAction, me, onKick, onThrowTarget, throwingEnabled }) {
-  const { player, index, xy: [x, y], seatIndex } = entry;
+  const { player, index, xy: [x, y], mobile: [mx, my], seatIndex } = entry;
   const showdown = state.street === 'showdown';
   const revealed = showdown && Array.isArray(player.cards) && player.cards.some(Boolean);
   const showCards = state.started && !player.eliminated && !player.folded;
   const cards = revealed ? player.cards.slice(0, 2) : ['', ''];
   const won = winners.has(player.id);
   const allIn = player.chips === 0 && !player.eliminated && !player.folded && state.started && !showdown;
-  const dx = 50 - x, dy = 50 - y, distance = Math.hypot(dx, dy) || 1;
-  const betX = x + dx / distance * 15, betY = y + dy / distance * 14;
   const actionLabel = player.id === latestAction?.playerId && !showdown
     ? { call: 'Call', check: 'Check', raise: 'Raise', fold: 'Fold', allin: 'All in' }[latestAction.type] : null;
   return <div className="ftp3SeatUnit" data-seat={seatIndex}
-    style={{ '--seat-x': `${x}%`, '--seat-y': `${y}%`, '--bet-x': `${betX}%`, '--bet-y': `${betY}%` }}>
+    style={{ '--seat-dx': `${x}%`, '--seat-dy': `${y}%`, '--seat-mx': `${mx}%`, '--seat-my': `${my}%` }}>
     <div className={`ftp3Seat ${player.turn ? 'turn' : ''} ${player.folded ? 'folded' : ''} ${player.eliminated ? 'out' : ''} ${player.sittingOut ? 'sittingout' : ''} ${allIn ? 'allin' : ''} ${showdown && winners.size ? won ? 'winner' : 'showdownDim' : ''}`}>
       <div className={`ftp3SeatCards ${revealed ? 'bgRevealed' : ''}`}>{showCards && cards.map((card, i) =>
-        <Card key={i} c={card} backAsset={cardBackFor(player)}/>)}</div>
+        <Card key={i} c={card} backAsset={ownedBack(player)}/>)}</div>
       <div className={`ftp3SeatPlaque ${throwingEnabled ? 'throwableTarget' : ''}`} data-throw-player={player.id}
         data-bg-seat={player.id} role={throwingEnabled ? 'button' : undefined} tabIndex={throwingEnabled ? 0 : undefined}
         aria-label={throwingEnabled ? `Throw at ${player.name}` : undefined}
@@ -119,7 +127,8 @@ function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestA
         {player.turn && turnLeft != null && <><i className="ftp3Clock">{turnLeft}s</i><TurnMeter ratio={turnRatio}/></>}
         {player.sittingOut && <i className="ftp3Away">AWAY</i>}
         {won && <i className="ftp3Win">+{formatChips(winners.get(player.id))}</i>}
-        {(allIn || actionLabel) && !player.sittingOut && !player.turn && <i className="bgSeatAction">{allIn ? 'All in' : actionLabel}</i>}
+        {(player.eliminated || player.folded || allIn || actionLabel) && !player.sittingOut && !player.turn &&
+          <i className="bgSeatAction">{player.eliminated ? 'Out' : player.folded ? 'Folded' : allIn ? 'All in' : actionLabel}</i>}
         {me?.host && !state.started && !player.host && <button type="button" className="ftp3SeatKick" onClick={event => {
           event.stopPropagation(); onKick?.(player.id);
         }} aria-label={`Remove ${player.name}`}>×</button>}
@@ -140,10 +149,7 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
   const latestAction = state.actionLog?.at(-1);
   const motionLayer = useTableMotion(state);
   return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length} data-street={state.street} aria-label="Poker table">
-    <picture>
-      <source media="(max-width: 650px) and (orientation: portrait)" srcSet={assets.default.blackGlassTablePortrait}/>
-      <img className="ftp3TableShell" src={assets.default.blackGlassTable} alt="" width="1580" height="691" fetchPriority="high"/>
-    </picture>
+    <div className="pokerTableRail" aria-hidden="true"><div className="pokerTableFelt"><span/></div></div>
     <span className="bgDeck" aria-hidden="true"/><span className="bgMuck" aria-hidden="true"/>
     {!state.started && !finished && entries.length === 0 && SLOT_PRESETS[me ? 8 : 9].map(([x, y]) =>
       <span className="bgEmptySeat" key={`${x}-${y}`} title="Open seat"
@@ -151,15 +157,16 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
     {entries.map(entry => <OpponentSeat key={entry.player.id} entry={entry} state={state} pos={pos}
       turnLeft={turnLeft} turnRatio={turnRatio} winners={winners} latestAction={latestAction} me={me}
       onKick={onKick} onThrowTarget={onThrowTarget} throwingEnabled={throwingEnabled && state.started}/>)}
-    <div className="ftp3Board" aria-label="Community cards">{state.board.map((card, index) =>
-      <Card key={`${state.handNumber}-${index}`} c={card}/>)}
+    <div className="ftp3Board" aria-label="Community cards">{Array.from({length: 5}, (_, index) => state.board[index]
+      ? <Card key={`${state.handNumber}-${index}`} c={state.board[index]}/>
+      : <span key={index} className="pokerBoardSlot" aria-hidden="true"/>)}
       {state.board.length === 0 && <span className="ftp3Street">
         {state.started ? state.paused ? 'Paused' : 'Pre-flop' : finished ? 'Game complete' : 'Waiting for start'}
       </span>}
     </div>
     {(state.started || finished) && <div className="ftp3Pot"><ChipStack amount={pot}/><div><small>{showdown ? 'AWARDED' : 'POT'}</small><strong>{formatChips(pot)}</strong></div></div>}
     {pots.length > 1 && <div className="ftp3SidePots">{pots.map((sidePot, index) =>
-      <span key={index}><small>{index ? `SIDE ${index}` : 'MAIN'}</small><b>{formatChips(sidePot.amount)}</b></span>)}</div>}
+      <span key={index}><small>{index ? `SIDE ${index}` : 'MAIN'}{showdown && sidePot.winnerIds?.length > 1 ? ' · SPLIT' : ''}</small><b>{formatChips(sidePot.amount)}</b></span>)}</div>}
     {me && state.started && <Bet amount={me.bet} player={me} className="bgHeroBet"/>}
     <div className="bgTableMotion" ref={motionLayer} aria-hidden="true"/>
   </section>;
@@ -205,7 +212,7 @@ export function TableHUD({
   return <>
     {!isSpectator && <div className={`ftp3Hero ${canAct ? 'turn' : ''} ${me?.folded ? 'folded' : ''} ${heroWon ? 'winner' : ''} ${heroDim ? 'showdownDim' : ''}`}>
       <div className="ftp3HeroCards">{(cards.length ? cards : state.started ? ['', ''] : []).map((card, index) =>
-        <Card key={index} c={card} backAsset={cardBackFor(me)}/>)}</div>
+        <Card key={index} c={card} backAsset={ownedBack(me)}/>)}</div>
       {strength && state.started && !me?.folded && !showdown && <div className="ftp3Strength">{strength}</div>}
       <div className="ftp3HeroPlaque" data-throw-player={me?.id || ''} data-bg-seat={me?.id} style={plaqueStyle(me)}>
         <AvatarVisual player={me} className="ftp3HeroAvatar"/>

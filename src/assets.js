@@ -45,9 +45,9 @@ export const assets={
   cardBacks:`${root}/card-backs`
 };
 
-export const cosmeticOptions=[{key:'default',label:'Crashout Poker'},{key:'constellation',label:'Constellation'},{key:'deadMansHand',label:"Dead Man's Hand"},{key:'regalia',label:'Regalia'}];
+export const cosmeticOptions=[{key:'default',label:'PØker'},{key:'constellation',label:'Constellation'},{key:'deadMansHand',label:"Dead Man's Hand"},{key:'regalia',label:'Regalia'}];
 export function normalizeCosmetic(value){return cosmeticOptions.some(x=>x.key===value)?value:'default'}
-export function skinFor(player){const key=normalizeCosmetic(player?.cosmetic);return key==='default'?{label:'Crashout Poker',avatarFrame:assets.default.avatarFrame,cardBack:assets.default.starterCardBack,plaques:assets.default.plaques,chips:assets.default.chips}:assets.cosmetics[key]}
+export function skinFor(player){const key=normalizeCosmetic(player?.cosmetic);return key==='default'?{label:'PØker',avatarFrame:assets.default.avatarFrame,cardBack:assets.default.starterCardBack,plaques:assets.default.plaques,chips:assets.default.chips}:assets.cosmetics[key]}
 export function plaqueFor(player){const set=skinFor(player).plaques;if(player?.folded)return set.folded;if(player?.chips===0&&!player?.eliminated)return set.allIn;if(player?.turn)return set.active;return set.idle}
 export function avatarFrameFor(player){return skinFor(player).avatarFrame}
 export function cardBackFor(player){return skinFor(player).cardBack}

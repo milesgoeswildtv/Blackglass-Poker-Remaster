@@ -4,7 +4,7 @@ import { pokerAudio } from './poker-audio.js';
 
 export function ClubMark() {
   return <span className="bgClubMark" aria-hidden="true">
-    <svg viewBox="0 0 26 32"><path d="M13 1 24 16 13 31 2 16Z"/><path d="M10 10h4a3 3 0 0 1 0 6h-4m0-6v12h5a3 3 0 0 0 0-6m-7 9L19 7"/></svg>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M5 19 19 5"/></svg>
   </span>;
 }
 
