@@ -72,7 +72,7 @@ async function waitForImageAssets(page, paths) {
 async function openHome(page, displayName = 'Miles QA') {
   const unexpected = await mockHomeApis(page, displayName);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'BLACK GLASS PØKER' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
   await expect(page.getByRole('button', { name: /CREATE GAME/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /QA Host/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /BOOSTER SHOP/i })).toBeVisible();
@@ -206,8 +206,8 @@ async function mockEntryGateApis(page) {
 async function openEntryGate(page) {
   const unexpected = await mockEntryGateApis(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'BLACK GLASS PØKER' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Continue to CrashØut NetwØrk/i })).toHaveAttribute('href','/api/auth/crashout/start');
+  await expect(page.getByRole('heading', { name: /Your table.*Your mood/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Log in through CrashØut NetwØrk/i })).toHaveAttribute('href','/api/auth/crashout/start');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -250,7 +250,7 @@ for (const [name, width, height] of [
 test('a signed-out direct room link preserves the return route in Network sign-in', async ({page})=>{
   await mockEntryGateApis(page);
   await page.goto('/#/table/NEW123');
-  await expect(page.getByRole('link',{name:/Continue to CrashØut NetwØrk/i}))
+  await expect(page.getByRole('link',{name:/Log in through CrashØut NetwØrk/i}))
     .toHaveAttribute('href','/api/auth/crashout/start?next=%23%2Ftable%2FNEW123');
 });
 
@@ -270,19 +270,19 @@ test('a free account can enter practice or reach the account-bound host pass', a
 });
 
 
-test('Black Glass is wired into the entry and lobby and approved assets are served', async ({ page }) => {
+test('PØker artwork is wired into entry and lobby and historical approved assets are still served', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHome(page);
-  const room = () => page.locator('.homeShell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage);
-  expect(await room()).toContain('/assets/black-glass/environments/club-room.webp');
+  const room = () => page.locator('.pokerHeroArt').evaluate(panel => getComputedStyle(panel).backgroundImage);
+  expect(await room()).toContain('/assets/poker-appearance/default.webp');
   await expect(page.getByRole('link',{name:/Play bots/})).toBeVisible();
   await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible();
 
   const entryUnexpected = await mockEntryGateApis(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('link',{name:/Continue to CrashØut NetwØrk/i})).toBeVisible();
-  expect(await room()).toContain('/assets/black-glass/environments/club-room.webp');
+  await expect(page.getByRole('link',{name:/Log in through CrashØut NetwØrk/i})).toBeVisible();
+  expect(await room()).toContain('/assets/poker-appearance/default.webp');
   expect(entryUnexpected).toEqual([]);
 
   const assetPaths = [

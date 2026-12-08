@@ -15,17 +15,20 @@
     "qa:home": "playwright test qa/home-runtime.spec.mjs --reporter=line",
     "qa:home-internal": "playwright test qa/home-internal-runtime.spec.mjs --reporter=line",
     "qa:gameplay": "playwright test qa/gameplay-runtime.spec.mjs --reporter=line",
-    "qa:afterdark": "playwright test qa/afterdark-runtime.spec.mjs --reporter=line"
+    "qa:afterdark": "playwright test qa/afterdark-runtime.spec.mjs --reporter=line",
+    "preview:review": "node qa/poker-review-server.mjs",
+    "qa:appearance": "playwright test qa/poker-appearance.spec.mjs --reporter=line"
   },
   "dependencies": {
+    "jose": "^6.2.3",
     "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "jose": "^6.2.3"
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "vite": "8.3.6",
     "wrangler": "4.158.0",
-    "@playwright/test": "1.63.0"
+    "ws": "8.21.0"
   },
   "overrides": {
     "sharp": "0.35.5"

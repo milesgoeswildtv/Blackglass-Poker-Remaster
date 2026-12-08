@@ -7,7 +7,7 @@ export function networkSignIn(next = '') {
   return '/api/auth/crashout/start' + (next ? `?next=${encodeURIComponent(next)}` : '');
 }
 
-function HostedGames() {
+export function HostedGames() {
   const [games, setGames] = useState([]);
   const [status, setStatus] = useState('loading');
   const [refresh, setRefresh] = useState(0);
@@ -53,22 +53,19 @@ export default function AccessHome({ account, authLoading, authError, onCreate, 
 
   if (authLoading) return <p className="accountLoading" role="status">Checking your Network session…</p>;
   if (!account) return <section className="bgNetworkEntry">
-    <h2>Take a seat.</h2>
-    <p>Use your CrashØut NetwØrk account to play. Sign in or create an account there and return to PØker.</p>
     {(authError || callbackMessage) && <p className="authError" role="status">{authError || callbackMessage}</p>}
-    <a className="bgEntryPrimary" href={networkSignIn()}>Continue to CrashØut NetwØrk <span aria-hidden="true">→</span></a>
+    <a className="pokerPrimary" href={networkSignIn()}>Log in through CrashØut NetwØrk <span aria-hidden="true">→</span></a>
   </section>;
 
-  return <div className="homeHostBoard bgNetworkLobby">
+  return <div className="pokerLobbyActions">
     <div className="bgLobbyActions">
-      <a className="bgEntryPrimary" href="#/practice">Play bots <span aria-hidden="true">→</span></a>
+      <a className="pokerPrimary" href="#/practice">Play bots <span aria-hidden="true">→</span></a>
       {account.hostAccess === true
-        ? <button type="button" className="bgEntrySecondary" onClick={onCreate}>Create game</button>
+        ? <button type="button" className="pokerSecondary" onClick={onCreate}>Create game</button>
         : account.hostAccess === null
           ? <p role="status">Host access could not be checked.</p>
-          : <a className="bgEntrySecondary" href={NETWORK_HOST_STORE}>Get permanent host access <b>$25</b></a>}
+          : <a className="pokerSecondary" href={NETWORK_HOST_STORE}>Get permanent host access <b>$25</b></a>}
     </div>
-    <HostedGames/>
-    <button type="button" className="bgEntrySecondary" onClick={onShop}>Booster shop</button>
+    <button type="button" className="pokerSecondary" onClick={onShop}>Booster shop</button>
   </div>;
 }

@@ -143,7 +143,7 @@ export class TournamentCoordinator{
   }
   if(!this.data)return json({error:'Tournament not found.'},404);
   if(u.pathname==='/admin-summary'&&req.method==='GET')return json(this.adminSummary());
-  if(postgameExpired(this.data)){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This tournament has closed. Return to the Crashout Poker lobby.',postgameExpired:true},410)}
+  if(postgameExpired(this.data)){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This tournament has closed. Return to the PØker lobby.',postgameExpired:true},410)}
   if(u.pathname==='/state'&&req.method==='GET')return json(publicState(this.data));
   if(u.pathname==='/session'&&req.method==='GET'){try{return json(this.sessionState(u.searchParams.get('token')||''))}catch(e){return json({error:e.message},403)}}
   if(u.pathname==='/recover'&&req.method==='POST'){const b=await req.json().catch(()=>({})),accountId=String(b.accountId||'');if(!accountId)return json({error:'Account id required.'},400);const p=this.data.players.find(x=>x.accountId===accountId);if(!p)return json({error:'No tournament seat is linked to this account.'},404);return json({code:this.data.code,token:p.token,playerId:p.id,host:!!p.host,session:this.sessionState(p.token)})}

@@ -116,7 +116,7 @@ async function mockApis(page, displayName = 'Miles QA') {
 async function openHome(page, { displayName = 'Miles QA', url = '/' } = {}) {
   const observed = await mockApis(page, displayName);
   await page.goto(url);
-  await expect(page.getByRole('heading', { name: 'BLACK GLASS PØKER' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return observed;
 }
@@ -133,7 +133,7 @@ test.beforeEach(async () => {
 test('hosted room uses the existing seat action without claiming an invite', async ({page})=>{
   const observed=await openHome(page);
   await page.getByRole('link',{name:/QA Host/}).click();
-  await page.getByRole('button',{name:'Take a seat',exact:true}).click();
+  await page.getByRole('button',{name:'Take a Seat',exact:true}).click();
   await expect(page.getByText('QA stop after join wiring check')).toBeVisible();
   expect(observed.some(request=>request.path==='/api/tables/NEW123/join')).toBe(true);
   expect(observed.some(request=>request.path.includes('/api/access/'))).toBe(false);
@@ -176,7 +176,7 @@ test('Profile drawer retains account sections, Purchase History and refund-confi
 
   const drawer = page.locator('.profileDrawer');
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText('Lifetime Stats');
+  await expect(drawer).toContainText('Lifetime stats');
   await expect(drawer).toContainText('Booster Loadout');
   await expect(drawer).toContainText('CrashØut NetwØrk account');
   await expect(drawer).toContainText('Telegram Notifications');
@@ -207,7 +207,7 @@ test('Booster Shop, nested detail and public identity converge without commerce 
   await shop.getByRole('button', { name: /VIEW INCLUDED COSMETICS/i }).first().click();
   const detail = page.getByRole('dialog', { name: /Constellation details/i });
   await expect(detail).toBeVisible();
-  await expect(detail).toContainText('CRASHOUT POKER COSMETICS');
+  await expect(detail).toContainText('PØker COSMETICS');
   await expect(detail).not.toContainText('FULL TILT COSMETICS');
   await shot(page, 'internal-shop-detail-desktop');
 });
@@ -227,7 +227,7 @@ test('Engine Why/Audit local-state navigation and close semantics survive', asyn
   await openHome(page);
   await page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click();
 
-  const engine = page.getByRole('dialog', { name: /Crashout Poker engine information/i });
+  const engine = page.getByRole('dialog', { name: /PØker engine information/i });
   await expect(engine).toBeVisible();
   await expect(engine).toContainText('ENGINE AUDIT');
   await shot(page, 'internal-engine-why');
@@ -282,7 +282,7 @@ test('focus-visible survives on converged internal controls', async ({ page }) =
     };
   });
   expect(focus.outlineStyle).not.toBe('none');
-  expect(focus.outlineColor).toBe('rgb(181, 255, 54)');
+  expect(focus.outlineColor).toBe('rgb(255, 155, 82)');
   expect(focus.outlineWidth).toBe('2px');
   expect(focus.outlineOffset).toBe('3px');
   await shot(page, 'internal-focus-visible');

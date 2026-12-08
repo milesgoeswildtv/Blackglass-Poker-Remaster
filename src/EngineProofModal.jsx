@@ -18,7 +18,7 @@ const STATS=[
 
 function Why({openAudit}){
  return <div className="engineProofBody">
-  <div className="engineProofIntro"><span>THE CRASHOUT POKER ENGINE</span><h2>Why is our engine different?</h2><p>Crashout Poker is built around one rule: <b>the server owns the game.</b> The website and Telegram Mini App are two ways into the same authoritative poker system.</p></div>
+  <div className="engineProofIntro"><span>THE PØker ENGINE</span><h2>Why is our engine different?</h2><p>PØker is built around one rule: <b>the server owns the game.</b> The website and Telegram Mini App are two ways into the same authoritative poker system.</p></div>
   <div className="engineProofGrid">
    <article><b>SERVER-AUTHORITATIVE PLAY</b><p>The client requests an action. The engine validates it, applies it, persists the state and broadcasts the result. Cards, chips, winners and pot math are never decided by the browser.</p></article>
    <article><b>ONE ENGINE. TWO PLATFORMS.</b><p>Website and Telegram players use the same PokerTable, TournamentCoordinator, settlement logic, shuffle, clocks and real-time game state.</p></article>
@@ -51,5 +51,5 @@ export default function EngineProofModal({onClose}){
  const[view,setView]=useState('why');
  useEffect(()=>{const fn=e=>{if(e.key==='Escape')onClose?.()};addEventListener('keydown',fn);return()=>removeEventListener('keydown',fn)},[onClose]);
  const switchView=next=>{setView(next);requestAnimationFrame(()=>document.querySelector('.engineProofModal')?.scrollTo?.({top:0,behavior:'smooth'}))};
- return <div className="engineProofShade" role="dialog" aria-modal="true" aria-label="Crashout Poker engine information" onMouseDown={e=>{if(e.target===e.currentTarget)onClose?.()}}><section className="engineProofModal"><header className="engineProofHead"><div><small>CRASHOUT POKER</small><b>{view==='audit'?'ENGINE AUDIT':'ENGINE ARCHITECTURE'}</b></div><button type="button" onClick={onClose} aria-label="Close engine information">×</button></header>{view==='why'?<Why openAudit={()=>switchView('audit')}/>:<Audit back={()=>switchView('why')}/>}</section></div>
+ return <div className="engineProofShade" role="dialog" aria-modal="true" aria-label="PØker engine information" onMouseDown={e=>{if(e.target===e.currentTarget)onClose?.()}}><section className="engineProofModal"><header className="engineProofHead"><div><small>PØker</small><b>{view==='audit'?'ENGINE AUDIT':'ENGINE ARCHITECTURE'}</b></div><button type="button" onClick={onClose} aria-label="Close engine information">×</button></header>{view==='why'?<Why openAudit={()=>switchView('audit')}/>:<Audit back={()=>switchView('why')}/>}</section></div>
 }

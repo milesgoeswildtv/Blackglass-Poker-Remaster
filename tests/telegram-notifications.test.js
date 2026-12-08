@@ -4,7 +4,7 @@ import{sendTelegramTournamentNotification,sendTelegramNotificationToTarget,teleg
 
 function envWithTarget(notifications={}){const target={fetch:async()=>Response.json({telegram:{chatId:'99887766',username:'samtelegram',displayName:'Sam'},notifications})};return{TELEGRAM_BOT_TOKEN:'123456:test-token',TELEGRAM_BOT_USERNAME:'CrashoutPokerBot',ACCOUNTS:{idFromName:x=>x,get:()=>target}}}
 
-test('tournament start notification uses Crashout branding and returns to the same Mini App',()=>{const p=tournamentNotificationPayload({TELEGRAM_BOT_USERNAME:'CrashoutPokerBot'},{kind:'tournament-start',code:'abc123',tableNumber:2,seat:6});assert.match(p.text,/CRASHOUT POKER TOURNAMENT/);assert.match(p.text,/ABC123/);assert.match(p.text,/Table 2 • Seat 6/);assert.equal(p.buttonText,'OPEN TOURNAMENT');assert.equal(p.url,'https://t.me/CrashoutPokerBot?startapp=tournament_ABC123')});
+test('tournament start notification uses PØker branding and returns to the same Mini App',()=>{const p=tournamentNotificationPayload({TELEGRAM_BOT_USERNAME:'CrashoutPokerBot'},{kind:'tournament-start',code:'abc123',tableNumber:2,seat:6});assert.match(p.text,/PØker TOURNAMENT/);assert.match(p.text,/ABC123/);assert.match(p.text,/Table 2 • Seat 6/);assert.equal(p.buttonText,'OPEN TOURNAMENT');assert.equal(p.url,'https://t.me/CrashoutPokerBot?startapp=tournament_ABC123')});
 
 test('table move notification uses the final acknowledged table and seat',()=>{const p=tournamentNotificationPayload({TELEGRAM_BOT_USERNAME:'CrashoutPokerBot'},{kind:'table-move',code:'move01',toTable:4,toSeat:7});assert.match(p.text,/Table 4 • Seat 7/);assert.equal(p.buttonText,'OPEN NEW TABLE');assert.equal(p.url,'https://t.me/CrashoutPokerBot?startapp=tournament_MOVE01')});
 
