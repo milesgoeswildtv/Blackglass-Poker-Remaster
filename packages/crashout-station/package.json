@@ -1,0 +1,8 @@
+{
+  "name": "@crashout-network/station",
+  "version": "1.0.0",
+  "description": "CrashØut StatiØn catalog, preferences and browser player",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js", "manifest.js", "player.js", "README.md"]
+}

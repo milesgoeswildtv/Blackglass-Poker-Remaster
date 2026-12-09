@@ -17,7 +17,9 @@
     "qa:gameplay": "playwright test qa/gameplay-runtime.spec.mjs --reporter=line",
     "qa:afterdark": "playwright test qa/afterdark-runtime.spec.mjs --reporter=line",
     "preview:review": "node qa/poker-review-server.mjs",
-    "qa:appearance": "playwright test qa/poker-appearance.spec.mjs --reporter=line"
+    "qa:appearance": "playwright test qa/poker-appearance.spec.mjs --reporter=line",
+    "qa:audio": "playwright test qa/audio-runtime.spec.mjs --reporter=line",
+    "station:check": "node scripts/validate-station-manifest.mjs"
   },
   "dependencies": {
     "jose": "^6.2.3",

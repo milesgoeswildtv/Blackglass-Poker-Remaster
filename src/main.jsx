@@ -4,7 +4,7 @@ import App from'./App.jsx';
 import'./production-system.css';
 import{installSessionRouting}from'./session.js';
 import{bootstrapPlatform}from'./platform.js';
-import{installPokerAudioUnlock}from'./poker-audio.js';
+import { PokerAudioProvider } from './audio/AudioProvider.jsx';
 import'./global-royal-grade.css';
 import'./telegram.css';
 import'./black-glass.css';
@@ -14,12 +14,11 @@ import { AppearanceProvider } from './Appearance.jsx';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';
 if(afterdarkPreview)delete document.documentElement.dataset.pokerSkin;
-else installPokerAudioUnlock();
 
 const root=createRoot(document.getElementById('root'));
 
 function render(){
- root.render(afterdarkPreview?<App/>:<AppearanceProvider><App/></AppearanceProvider>);
+ root.render(afterdarkPreview?<App/>:<PokerAudioProvider><AppearanceProvider><App/></AppearanceProvider></PokerAudioProvider>);
 }
 
 async function boot(){

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { usePokerAudio } from './audio/audio-context.js';
 
 export const SKINS = [
   { id: 'default', name: 'Default', subtitle: 'The regular table', glyph: 'Ø' },
@@ -31,6 +32,7 @@ export function AppearanceProvider({ children }) {
   const [draft, setDraft] = useState(null);
   const dialog = useRef(null);
   const trigger = useRef(null);
+  const audio = usePokerAudio();
   const selected = SKINS.find(skin => skin.id === preferences.skin) || SKINS[0];
 
   useEffect(() => {
@@ -48,11 +50,13 @@ export function AppearanceProvider({ children }) {
   function open(event, skin) {
     trigger.current = event?.currentTarget || document.activeElement;
     setDraft({ ...preferences, skin: validSkin(skin) ? skin : preferences.skin });
+    audio?.interfaceCue('navigate');
   }
-  function close() {
+  function close(cue = 'cancel') {
     if (dialog.current.open) dialog.current.close();
     setDraft(null);
     trigger.current?.focus();
+    if (cue) audio?.interfaceCue(cue);
   }
 
   return <AppearanceContext.Provider value={{ selected, open }}>
@@ -60,10 +64,10 @@ export function AppearanceProvider({ children }) {
     <dialog className="pokerAppearance" ref={dialog} aria-labelledby="appearance-title"
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      {draft && <form onSubmit={event => { event.preventDefault(); setPreferences(draft); close(); }}>
+      {draft && <form onSubmit={event => { event.preventDefault(); setPreferences(draft); close('confirm'); }}>
         <header><div><h2 id="appearance-title">Appearance</h2>
           <p>Your appearance settings only change your view.</p></div>
-          <button type="button" className="pokerIconButton" aria-label="Close appearance" onClick={close}>×</button>
+          <button type="button" className="pokerIconButton" aria-label="Close appearance" onClick={() => close()}>×</button>
         </header>
         <div className="pokerSkinChoices" role="group" aria-label="Interface skin">
           {SKINS.map(skin => <button type="button" className="pokerSkinTile" key={skin.id} data-skin-preview={skin.id}
@@ -80,8 +84,12 @@ export function AppearanceProvider({ children }) {
             <option value="system">Follow device</option><option value="reduced">Reduced</option>
           </select></label>
         </div>
+        {audio && <button type="button" className="pokerSecondary" onClick={() => {
+          close(null);
+          audio.open('settings', trigger.current);
+        }}>Audio settings</button>}
         <footer><button type="button" className="pokerTextButton" onClick={() => setDraft({ ...draft, skin: 'default' })}>Use Default</button>
-          <button type="button" className="pokerSecondary" onClick={close}>Cancel</button><button className="pokerPrimary" type="submit">Apply</button>
+          <button type="button" className="pokerSecondary" onClick={() => close()}>Cancel</button><button className="pokerPrimary" type="submit">Apply</button>
         </footer>
       </form>}
     </dialog>

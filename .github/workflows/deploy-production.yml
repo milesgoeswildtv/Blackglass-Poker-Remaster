@@ -112,6 +112,9 @@ jobs:
       - name: Run gameplay and table browser QA
         run: npm run qa:gameplay
 
+      - name: Run PØker and CrashØut StatiØn audio QA
+        run: npm run qa:audio
+
       - name: Deploy the verified Worker and frontend assets
         uses: cloudflare/wrangler-action@v4
         with:
@@ -129,6 +132,7 @@ jobs:
             artifacts/browser-qa/
             artifacts/browser-qa-internal/
             artifacts/browser-qa-afterdark/
+            artifacts/poker-audio/
             artifacts/browser-qa-gameplay/
           if-no-files-found: warn
           retention-days: 30
