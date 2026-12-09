@@ -3,6 +3,7 @@ import { Card } from './PlayingCard.jsx';
 import { ClubMark } from './TableDrawers.jsx';
 import { ChipStack } from './ChipStack.jsx';
 import { AppearanceButton } from './Appearance.jsx';
+import { StationDock } from './audio/AudioControls.jsx';
 import { Wordmark } from './PokerPreview.jsx';
 import { useTableMotion } from './useTableMotion.js';
 import './gameplay.css';
@@ -71,7 +72,7 @@ export function TableTopbar({ code, state, onExit, showRoom, onToggleRoom, panel
     </div>
     <div className="bgTableNavigation">
       {realtime !== 'live' && <span role="status" className="bgConnection">Reconnecting</span>}
-      <button type="button" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
+      <button type="button" data-poker-ui-sound="navigate" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
       <AppearanceButton/>
       {panelsOpen && <button type="button" className="bgImmersion" onClick={onImmersion} aria-label="Return to immersion" title="Return to immersion"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>}
     </div>
@@ -281,14 +282,15 @@ export function TableHUD({
       </>}
 
       <div className="ftp3UtilityBar">
-        {chatEnabled && <button type="button" className={`ftp3Chat ${showChat ? 'active' : ''}`} onClick={onToggleChat}
+        {chatEnabled && <button type="button" className={`ftp3Chat ${showChat ? 'active' : ''}`} data-poker-ui-sound="navigate" onClick={onToggleChat}
           aria-expanded={showChat} aria-controls="chat-drawer" aria-label={chatLabel}>
           <ChatIcon/>Chat{unreadChat > 0 ? ` (${unreadChat})` : ''}
         </button>}
         <button type="button" className={`ftp3HandLog ${showHistory ? 'active' : ''}`}
-          onClick={() => setShowHistory(open => !open)} aria-expanded={showHistory} aria-controls="session-drawer">
+          data-poker-ui-sound="navigate" onClick={() => setShowHistory(open => !open)} aria-expanded={showHistory} aria-controls="session-drawer">
           <LogIcon/>Hand Log
         </button>
+        <StationDock/>
       </div>
     </section>
   </>;

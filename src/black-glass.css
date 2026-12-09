@@ -381,10 +381,6 @@
 .bgTableDetails dt { color: var(--cp-text-secondary); }
 .bgTableDetails dd { margin: 0; }
 .bgEndGame { color: #efbdc7 !important; }
-.bgTableAudio { display: grid; gap: 7px; padding: 10px 0 0; border-top: 1px solid var(--cp-divider); font-size: 13px; }
-.bgTableAudio label { display: block; }
-.bgTableAudio label output { float: right; }
-.bgTableAudio input { display: block; width: 100%; }
 .bgDrawer .lastHandPanel, .bgDrawer .chatPanel {
   position: relative !important; inset: auto !important; display: grid !important; width: 100% !important; height: auto !important;
   min-height: 0 !important; max-height: none !important; min-width: 0 !important; padding: 0 !important; margin: 0 0 10px !important;

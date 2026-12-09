@@ -1,0 +1,7 @@
+/station/manifest.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=60, must-revalidate
+
+/station/media/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=86400

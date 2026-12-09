@@ -97,6 +97,17 @@ jobs:
       - name: Run PØker eight-seat appearance QA
         if: github.ref == 'refs/heads/visual-remaster' || github.ref == 'refs/heads/rebuild/after-hours-v2' || github.event_name == 'pull_request'
         run: npm run qa:appearance
+      - name: Run PØker and CrashØut StatiØn audio QA
+        if: github.ref == 'refs/heads/visual-remaster' || github.ref == 'refs/heads/rebuild/after-hours-v2' || github.event_name == 'pull_request'
+        run: npm run qa:audio
+      - name: Upload PØker audio evidence
+        if: always() && (github.ref == 'refs/heads/visual-remaster' || github.ref == 'refs/heads/rebuild/after-hours-v2' || github.event_name == 'pull_request')
+        uses: actions/upload-artifact@v4
+        with:
+          name: poker-audio-${{ env.BLACKGLASS_SOURCE_SHA }}
+          path: artifacts/poker-audio/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload PØker appearance evidence
         if: always() && (github.ref == 'refs/heads/visual-remaster' || github.ref == 'refs/heads/rebuild/after-hours-v2' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4

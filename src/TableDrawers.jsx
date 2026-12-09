@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ChatPanel, HistoryPanel } from './TablePanels.jsx';
-import { pokerAudio } from './poker-audio.js';
+import { usePokerAudio } from './audio/audio-context.js';
 
 export function ClubMark() {
   return <span className="bgClubMark" aria-hidden="true">
@@ -23,33 +23,16 @@ function Drawer({ id, title, open, onClose, children }) {
   </aside>;
 }
 
-function TableAudio() {
-  const [muted, setMuted] = useState(pokerAudio.muted);
-  const [volume, setVolume] = useState(pokerAudio.volume);
-  return <div className="bgTableAudio">
-    <button type="button" aria-pressed={muted} onClick={() => {
-      pokerAudio.setMuted(!muted);
-      setMuted(!muted);
-    }}>Mute table sounds</button>
-    <label>Volume <output>{Math.round(volume * 100)}%</output>
-      <input type="range" min="0" max="1" step=".01" value={volume} disabled={muted}
-        onChange={event => {
-          const next = Number(event.target.value);
-          pokerAudio.setVolume(next);
-          setVolume(next);
-        }}/>
-    </label>
-  </div>;
-}
-
 export function TableDrawers({ state, code, kind, left, right, chat, closeLeft, closeRight,
   closeChat, onExit, onInvite, copied, onReplay, chatDraft, setChatDraft, onSend, viewer,
   realtime, blindLeft, next, me, onAction }) {
+  const audio = usePokerAudio();
   return <div className="bgDrawers" data-open={(left || right || chat) ? 'true' : undefined}>
     <Drawer id="room-drawer" title="Club Room" open={left} onClose={closeLeft}>
       <div className="bgDrawerCurrent"><small>{kind==='practice'?'Practice table':kind==='tournament'?'Current tournament':'Current table'}</small>
         <b>{code}</b><span>No-limit Hold’em</span></div>
       {onInvite && <button type="button" onClick={onInvite}>{copied ? 'Link copied' : 'Share game link'}</button>}
+      {audio && <button type="button" onClick={event => audio.open('settings', event.currentTarget)}>Audio settings</button>}
       <button type="button" onClick={onExit}>Return to lobby</button>
     </Drawer>
     <Drawer id="session-drawer" title="Table & Hand Log" open={right} onClose={closeRight}>
@@ -71,7 +54,6 @@ export function TableDrawers({ state, code, kind, left, right, chat, closeLeft, 
         }}>End Game</button>
       </>}
       <HistoryPanel history={state.handHistory} onReplay={onReplay}/>
-      <TableAudio/>
     </Drawer>
     <Drawer id="chat-drawer" title="Table Chat" open={chat} onClose={closeChat}>
       <ChatPanel messages={state.chat} draft={chatDraft} setDraft={setChatDraft} onSend={onSend} viewer={viewer}/>
