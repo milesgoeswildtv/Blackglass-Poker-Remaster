@@ -186,8 +186,19 @@ test('public homepage, room entry, profile and policy have coherent appearance',
   await installFixture(publicPage,{signedIn:false});
   await publicPage.goto('/');
   await expect(publicPage.getByRole('link',{name:'Log in through CrashØut NetwØrk'})).toBeVisible();
+  const appearance = publicPage.getByRole('button', { name: 'Appearance', exact: true });
+  const headerAppearance = publicPage.getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('button', { name: 'Appearance', exact: true });
+  await expect(appearance).toHaveCount(1);
+  await expect(publicPage.getByRole('button', { name: /^Preview .+ skin$/ })).toHaveCount(6);
+  await headerAppearance.click();
+  const preferences = publicPage.getByRole('dialog', { name: 'Appearance' });
+  await expect(preferences).toBeVisible();
+  await preferences.getByRole('button', { name: 'Cancel' }).click();
   await screenshot(publicPage,'homepage-desktop',true);
   await publicPage.setViewportSize(portrait);
+  await expect(appearance).toHaveCount(1);
+  await expect(headerAppearance).toBeVisible();
   await screenshot(publicPage,'homepage-portrait',true);
   await publicPage.close();
   const room = await browser.newPage({ viewport: portrait });

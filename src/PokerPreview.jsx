@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card } from './PlayingCard.jsx';
-import { AppearanceButton, SKINS, useAppearance } from './Appearance.jsx';
+import { SKINS, useAppearance } from './Appearance.jsx';
 
 export function Wordmark() {
   return <span className="pokerWordmark" aria-label="PØker">P<span>Ø</span>ker</span>;
@@ -26,8 +26,10 @@ export function TablePreview({ occupants, capacity = 8 }) {
 export function SkinGallery() {
   const { selected, open } = useAppearance();
   return <section className="pokerGallery" aria-labelledby="poker-gallery-title">
-    <div className="pokerSectionHeading"><div><h2 id="poker-gallery-title">Your view. Your choice.</h2>
-      <p>Same hand, a different room. Your skin is always yours.</p></div><AppearanceButton/></div>
+    <div className="pokerSectionHeading">
+      <h2 id="poker-gallery-title">Your view. Your choice.</h2>
+      <p>Same hand, a different room. Your skin is always yours.</p>
+    </div>
     <div className="pokerGalleryGrid">
       {SKINS.map(skin => <button type="button" className="pokerSkinTile" key={skin.id} data-skin-preview={skin.id}
         aria-label={`Preview ${skin.name} skin`} aria-current={skin.id === selected.id || undefined}

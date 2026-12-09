@@ -150,7 +150,7 @@ html[data-poker-skin] .pokerHeroIntro .bgNetworkEntry, html[data-poker-skin] .po
 .pokerMiniSeat[data-seat-index="7"]{--preview-x:82%;--preview-y:78%}
 .pokerMiniSeat[data-seat-index="8"]{--preview-x:66%;--preview-y:96%}
 .pokerGallery{padding:24px 0}
-.pokerSectionHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px}
+.pokerSectionHeading{margin:0 0 12px}
 .pokerSectionHeading h2,.pokerPlayPaths h2{margin:0;color:var(--p-fg);font:700 1.72rem/1.04 var(--p-display);letter-spacing:-.015em;text-transform:none}
 .pokerSectionHeading p,.pokerPlayPaths p{margin:.25em 0 0;color:var(--p-muted)}
 .pokerGalleryGrid,.pokerSkinChoices{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
@@ -251,7 +251,6 @@ html[data-poker-skin] :is(.mttLobbyShell,.profileDrawer,.homeCreateModal,.bgDraw
  .pokerHomeHeader .homeIdentityCopy{display:none}
 }
 @media(max-width:400px){
- .pokerSectionHeading .pokerAppearanceButton{display:none}
  .pokerSkinChoices{gap:6px}
  .pokerAppearanceOptions{padding-block:9px}
 }
