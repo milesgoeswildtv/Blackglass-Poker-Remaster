@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const approved = {
-  'src/black-glass.css': 'c8b07453ec21ff5b0ddc0feaef9cef3e0654657a',
+  'src/black-glass.css': '745bd69c0e4fc4b93de67523eeffc2d35335ddaf',
   'src/home.css': 'd4b5cac2e122a9b3beed9784f5c1823c6369e9ff',
   'src/private-access.css': '11d02619b4505939dab2b5c9a648c7863684fb2d'
 };

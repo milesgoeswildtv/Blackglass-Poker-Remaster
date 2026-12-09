@@ -74,7 +74,7 @@ export function AppearanceProvider({ children }) {
         </div>
         <div className="pokerAppearanceOptions">
           <label>Card faces<select value={draft.deck} onChange={event => setDraft({ ...draft, deck: event.target.value })}>
-            <option value="plain">Plain · larger symbols</option><option value="graphic">Graphic · double index</option>
+            <option value="plain">Jumbo · clear ranks and suits</option><option value="graphic">House · engraved double index</option>
           </select></label>
           <label>Motion<select value={draft.motion} onChange={event => setDraft({ ...draft, motion: event.target.value })}>
             <option value="system">Follow device</option><option value="reduced">Reduced</option>

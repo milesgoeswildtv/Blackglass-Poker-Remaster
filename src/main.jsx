@@ -9,6 +9,7 @@ import'./global-royal-grade.css';
 import'./telegram.css';
 import'./black-glass.css';
 import './poker-theme.css';
+import './playing-card.css';
 import { AppearanceProvider } from './Appearance.jsx';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';
