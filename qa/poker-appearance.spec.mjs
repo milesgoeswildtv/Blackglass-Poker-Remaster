@@ -8,6 +8,15 @@ const portrait = { width: 390, height: 844 };
 const smallPhone = { width: 360, height: 640 };
 const skins = ['Default', 'Neon', 'Satanic', 'Baddie', 'Royalty', 'Junkie'];
 
+async function expectCoralBrand(scope) {
+  const glyphs = scope.locator('.pokerBrandGlyph');
+  expect(await glyphs.count()).toBeGreaterThan(0);
+  for (const glyph of await glyphs.all()) {
+    await expect(glyph).toHaveText('Ø');
+    await expect(glyph).toHaveCSS('color', 'rgb(255, 133, 105)');
+  }
+}
+
 async function installFixture(page, { skin = 'default', mode = 'hand', signedIn = true, deck = 'plain', cardSample = false } = {}) {
   const calls = [];
   await page.addInitScript(({ skin, now, mode, deck }) => {
@@ -47,6 +56,7 @@ async function installFixture(page, { skin = 'default', mode = 'hand', signedIn 
     calls.push(path);
     if (path === '/api/auth/me') return route.fulfill(signedIn ? { json: reviewAccount } : { status: 401, json: {} });
     if (path === '/api/hosted-games') return route.fulfill({ json: { games: reviewGames } });
+    if (path === '/api/poker-nights') return route.fulfill({ json: { nights: [] } });
     if (path.endsWith('/recover')) return route.fulfill({ status: 404, json: { error: 'No seat exists.' } });
     if (pastHand && path === `/api/tables/${code}/action` && route.request().postDataJSON()?.type === 'replay') {
       return route.fulfill({ json: { hand: pastHand } });
@@ -131,6 +141,7 @@ for (const skin of skins) {
         });
       }
       await openHand(page);
+      await expectCoralBrand(page.locator('.pokerWordmark'));
       await screenshot(page, `table-${skin.toLowerCase()}-${label}`);
       await assertActiveHand(page);
     });
@@ -142,6 +153,12 @@ for (const skin of skins) {
     await expect(page.getByRole('heading', {name:'Pull up a chair.'})).toBeVisible();
     await expect(page.getByText('Nova', {exact:true})).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-poker-skin', skin.toLowerCase());
+    const logo = page.getByRole('link', { name: 'PØker home' });
+    await expect(logo).toHaveText('PØker');
+    const baseColor = await logo.locator('.pokerWordmark').evaluate(mark => getComputedStyle(mark).color);
+    expect(baseColor).not.toBe('rgb(255, 133, 105)');
+    await expectCoralBrand(page);
+    await expect(page.getByRole('region', { name: 'Upcoming PØker Nights' })).toBeVisible();
     await screenshot(page, `lobby-${skin.toLowerCase()}`, true);
   });
 }
@@ -185,7 +202,10 @@ test('public homepage, room entry, profile and policy have coherent appearance',
   const publicPage = await browser.newPage({ viewport: desktop });
   await installFixture(publicPage,{signedIn:false});
   await publicPage.goto('/');
-  await expect(publicPage.getByRole('link',{name:'Log in through CrashØut NetwØrk'})).toBeVisible();
+  const signIn = publicPage.getByRole('link',{name:'Log in through CrashØut NetwØrk'});
+  await expect(signIn).toBeVisible();
+  await expect(signIn.locator('.pokerBrandGlyph')).toHaveCount(0);
+  await expectCoralBrand(publicPage);
   const appearance = publicPage.getByRole('button', { name: 'Appearance', exact: true });
   const headerAppearance = publicPage.getByRole('navigation', { name: 'Main navigation' })
     .getByRole('button', { name: 'Appearance', exact: true });
@@ -200,21 +220,33 @@ test('public homepage, room entry, profile and policy have coherent appearance',
   await expect(appearance).toHaveCount(1);
   await expect(headerAppearance).toBeVisible();
   await screenshot(publicPage,'homepage-portrait',true);
+  await publicPage.goto(`/#/table/${code}`);
+  await expect(publicPage.getByRole('heading',{name:'Sign in to take a seat'})).toBeVisible();
+  await expectCoralBrand(publicPage.locator('.pokerWordmark'));
   await publicPage.close();
   const room = await browser.newPage({ viewport: portrait });
   await installFixture(room,{skin:'neon',mode:'room'});
   await room.goto(`/#/table/${code}`);
   await expect(room.getByRole('heading',{name:'Your seat is waiting.'})).toBeVisible();
   await expect(room.getByRole('button',{name:'Take a Seat'})).toBeEnabled();
+  await expectCoralBrand(room.locator('.pokerWordmark'));
   await screenshot(room,'room-entry-neon');
   await room.goto('/');
   await room.getByRole('button',{name:'Open player profile'}).click();
   await expect(room.getByRole('dialog',{name:'Player profile'})).toBeVisible();
   await expect(room.getByText('Neon skin')).toBeVisible();
+  await expectCoralBrand(room.getByRole('dialog',{name:'Player profile'}));
   await screenshot(room,'profile-neon');
   await room.goto('/privacy.html');
   await expect(room.locator('html')).toHaveAttribute('data-poker-skin','neon');
+  await expectCoralBrand(room);
   await screenshot(room,'privacy-neon');
+  for (const route of ['/terms.html', '/contact.html', '/owner-tools.html']) {
+    await room.goto(route);
+    await expectCoralBrand(room);
+  }
+  const favicon = await room.request.get('/poker-mark.svg');
+  expect(await favicon.text()).toContain('stroke="#ff8569"');
   await room.close();
 });
 

@@ -58,7 +58,6 @@ html[data-poker-skin] :where(a,button,input,select,[tabindex]):focus-visible{out
 html[data-poker-skin] .pokerWordmark{
  font:700 2rem/.85 var(--p-ui);letter-spacing:-.083em;color:var(--p-fg);text-transform:none;white-space:nowrap
 }
-.pokerWordmark>span{color:var(--p-accent)}
 .pokerPrimary,.pokerSecondary,.pokerAppearanceButton,.pokerIconButton,.pokerTextButton{
  display:inline-flex;align-items:center;justify-content:center;gap:.55em;min-height:42px;padding:.55em 1em;
  border:1px solid var(--p-border);border-radius:var(--p-radius);background:var(--p-panel);
@@ -89,6 +88,7 @@ html[data-poker-skin] .pokerHomeHeader{
  background:none!important;border:0!important;transform:none!important
 }
 .pokerHomeLogo{text-decoration:none}
+.homeLegal span.pokerBrandGlyph:first-child{color:var(--poker-brand-orange);font-weight:inherit}
 .pokerHomeHeader nav{display:flex;align-items:center;gap:10px;max-width:80%}
 html[data-poker-skin] .pokerHomeHeader .homeIdentityTicket{
  position:static!important;display:flex!important;align-items:center;width:auto!important;height:auto!important;

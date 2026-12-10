@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PokerCopy, PokerName } from './PokerName.jsx';
 import HandReplay from './HandReplay.jsx';
 import './poker-nights.css';
 
@@ -70,10 +71,10 @@ function NightForm({ onCreate, onClose, pending }) {
     const fields = new FormData(event.currentTarget);
     onCreate({ title: fields.get('title'), startAt: Date.parse(fields.get('time')), weekly: fields.has('weekly'), listed: fields.has('listed') });
   }}>
-    <label>Game name<input name="title" maxLength={72} required placeholder="Friday PØker Night"/></label>
+    <label>Game name<input name="title" maxLength={72} required placeholder="Friday night"/></label>
     <label>Start time in your time zone<input name="time" type="datetime-local" required/></label>
     <label className="nightCheck"><input type="checkbox" name="weekly"/>Repeat weekly at the same UTC time</label>
-    <label className="nightCheck"><input type="checkbox" name="listed" defaultChecked/>List in the PØker lobby</label>
+    <label className="nightCheck"><input type="checkbox" name="listed" defaultChecked/><span>List in the <PokerName/> lobby</span></label>
     <p>Eight seats including yours. Open the room up to 15 minutes early. Confirmed seats are held until 15 minutes after the start time.</p>
     <div className="nightActions">
       <button type="submit" className="nightPrimary" disabled={pending}>{pending ? 'Scheduling…' : 'Schedule night'}</button>
@@ -140,7 +141,7 @@ export default function PokerNights({ nightId = '' }) {
   const completed = nights?.filter(night => night.status === 'finished') || [];
   return <section className="pokerNights" aria-labelledby="night-heading">
     <header className="nightHeader">
-      <div><h2 id="night-heading">{nightId ? 'PØker Night' : 'Upcoming PØker Nights'}</h2>
+      <div><h2 id="night-heading">{!nightId && 'Upcoming '}<PokerName/> {nightId ? 'Night' : 'Nights'}</h2>
         {!nightId && <p>Save a seat for the next game, or set a regular night with friends.</p>}</div>
       {!nightId && <button type="button" className="nightPrimary" aria-expanded={form} onClick={() => setForm(value => !value)}>Schedule a night</button>}
     </header>
@@ -148,8 +149,8 @@ export default function PokerNights({ nightId = '' }) {
     {starting && <p role="status" className="nightNotice">
       {starting.title} starts soon. {starting.code ? 'Your room is open.' : 'Check here for room access.'}
     </p>}
-    {notice && <p role="status" className="nightNotice">{notice}</p>}
-    {failure && <p role="status">{failure} <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
+    {notice && <p role="status" className="nightNotice"><PokerCopy>{notice}</PokerCopy></p>}
+    {failure && <p role="status"><PokerCopy>{failure}</PokerCopy> <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
     {!nights && !failure && <p role="status">Checking the calendar…</p>}
     {!!nights && !nightId && !upcoming.length && <p>No poker nights are scheduled yet.</p>}
     {upcoming.map(night => <Night key={night.id} night={night} detailed={!!nightId} onAction={change} pending={pending}/>)}

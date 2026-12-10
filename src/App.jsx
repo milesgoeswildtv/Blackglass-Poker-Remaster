@@ -5,6 +5,7 @@ import'./history.css';
 import'./social.css';
 import'./support-ui.css';
 import Lobby from'./Lobby.jsx';
+import { PokerCopy } from './PokerName.jsx';
 import { PokerNightPage } from './PokerNights.jsx';
 import{networkSignIn}from'./AccessHome.jsx';
 import AfterdarkPreview from'./AfterdarkPreview.jsx';
@@ -12,7 +13,7 @@ import DesktopQA from'./DesktopQA.jsx';
 import TournamentRoute from'./TournamentRoute.jsx';
 import HandReplay from'./HandReplay.jsx';
 import{TableTopbar,PokerFelt,TableHUD}from'./TableSurface.jsx';
-import { ClubMark, TableDrawers } from './TableDrawers.jsx';
+import { TableDrawers } from './TableDrawers.jsx';
 import{ThrowablePicker,ThrowableEffects}from'./TableThrowables.jsx';
 import { AppearanceButton } from './Appearance.jsx';
 import { TablePreview, Wordmark } from './PokerPreview.jsx';
@@ -41,7 +42,7 @@ function RouteAccountGate({ children }) {
  if(status==='ready')return children;
  return <main className="tablePage"><a className="ghost top" href="#/">← Lobby</a>
   <section className="inviteJoin productionInvite pokerEntryCard">
-   <div className="mark bigMark"><ClubMark/></div>
+   <Wordmark/>
    <h2>{status==='loading'?'Checking your Network session…':status==='error'?'Account unavailable':'Sign in to take a seat'}</h2>
    {status==='login'&&<a className="primary" href={networkSignIn(location.hash)}>Log in through CrashØut NetwØrk</a>}
    {status==='error'&&<button className="primary" onClick={()=>location.reload()}>Retry</button>}
@@ -62,7 +63,7 @@ function Practice({onExit}){
   return()=>controller.abort();
  },[]);
  if(token)return <Table code="Practice" kind="practice" fixedToken={token} onExit={onExit}/>;
- return <main className="tablePage"><button className="ghost top" onClick={onExit}>← Lobby</button><div className="loading">{error||'Setting up your practice table…'}</div></main>;
+ return <main className="tablePage"><button className="ghost top" onClick={onExit}>← Lobby</button><div className="loading"><PokerCopy>{error||'Setting up your practice table…'}</PokerCopy></div></main>;
 }
 
 export default function App(){if(new URLSearchParams(location.search).get('afterdarkPreview')==='1')return <AfterdarkPreview/>;return <LiveApp/>}
@@ -117,7 +118,7 @@ if(!state)return <main className="tablePage pokerEntryPage">
  <section className="pokerEntryCard" aria-live="polite">
   <div className="pokerEyebrow">{kind==='practice'?'PRACTICE':`TABLE ${code}`}</div>
   <h1>{expired?'This game has closed.':err?'Table unavailable.':'Pulling up a chair…'}</h1>
-  {err&&<p>{err}</p>}
+  {err&&<p><PokerCopy>{err}</PokerCopy></p>}
   {err&&<button type="button" className="pokerSecondary" onClick={onExit}>Return to lobby</button>}
  </section>
  </main>;
@@ -131,7 +132,7 @@ if(!me&&!isSpectator)return <main className="tablePage pokerEntryPage">
   <p>{state.street==='finished'?'Return to the lobby to find another table.':state.started?'Watch the game from the rail.':state.players.length>=(state.capacity||9)?'You can still watch from the rail.':'Join this table with your Network account.'}</p>
   <TablePreview occupants={state.players} capacity={state.capacity||9}/>
   <p className="pokerEntryOccupancy">{state.players.length} / {state.capacity||9} seats occupied</p>
-  {err&&<p className="inlineError" role="alert">{err}</p>}
+  {err&&<p className="inlineError" role="alert"><PokerCopy>{err}</PokerCopy></p>}
   <div className="pokerEntryActions">
    {state.street!=='finished'&&!state.started&&state.players.length<(state.capacity||9)&&<button type="button" className="pokerPrimary" disabled={joining||watching} onClick={joinFromInvite}>{joining?'Joining…':'Take a Seat'}</button>}
    {state.street==='finished' ? <button type="button" className="pokerSecondary" onClick={onExit}>Return to lobby</button>
@@ -151,4 +152,4 @@ return <main className={`tablePage ${state.started||finished?'gameplayV3Page':'p
   onExit={onExit} onInvite={kind==='practice'?null:copyInvite} copied={copied} onReplay={openReplay} chatDraft={chatDraft}
   setChatDraft={setChatDraft} onSend={sendChat} viewer={viewer} realtime={realtime}
   blindLeft={blindLeft} next={next} me={me} onAction={performAction}/>
-{replayHand&&<HandReplay hand={replayHand} onClose={()=>setReplayHand(null)}/>} {err&&<div className="toast" onClick={()=>setErr('')}>{err}</div>}</main>}
+{replayHand&&<HandReplay hand={replayHand} onClose={()=>setReplayHand(null)}/>} {err&&<div className="toast" onClick={()=>setErr('')}><PokerCopy>{err}</PokerCopy></div>}</main>}

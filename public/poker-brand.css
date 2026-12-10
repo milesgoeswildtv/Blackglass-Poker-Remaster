@@ -1,0 +1,7 @@
+:root {
+  --poker-brand-orange: #ff8569;
+}
+
+.pokerBrandGlyph {
+  color: var(--poker-brand-orange);
+}

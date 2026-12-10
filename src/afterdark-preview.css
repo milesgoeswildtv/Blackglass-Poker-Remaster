@@ -9,3 +9,4 @@ html.afterdarkPreviewMode body{overscroll-behavior:none}
 .afterdarkBreakCopy>small{color:#756b7a;font-size:9px}
 .afterdarkMttLobbyPage,.afterdarkResultPage{min-height:100dvh}
 html.afterdarkPreviewMode button,html.afterdarkPreviewMode a{cursor:default}
+html.afterdarkPreviewMode .homeBrand h1{display:flex;align-items:center;background-image:none;color:#f7f2e6}

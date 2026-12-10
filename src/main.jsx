@@ -1,4 +1,5 @@
 import React from'react';
+import { PokerName } from './PokerName.jsx';
 import{createRoot}from'react-dom/client';
 import App from'./App.jsx';
 import'./production-system.css';
@@ -23,7 +24,7 @@ function render(){
 
 async function boot(){
  if(afterdarkPreview){render();return}
- root.render(<div className="telegramBoot">Opening PØker…</div>);
+ root.render(<div className="telegramBoot"><span>Opening <PokerName/>…</span></div>);
  await bootstrapPlatform();
  installSessionRouting();
  addEventListener('hashchange',render);
