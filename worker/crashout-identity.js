@@ -6,6 +6,7 @@ const productionCallback = 'https://blackglass-poker-remaster.afterdarklabs.work
 
 function pokerReturn(value) {
   if (/^\/?#\/practice$/.test(String(value || ''))) return '/#/practice';
+  if (/^\/?#\/night\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(String(value || ''))) return value.startsWith('/') ? value : '/' + value;
   const match = String(value || '').match(/^\/?#\/(table|tournament)\/([A-Z0-9]{6})(?:$|\?)/i);
   return match ? `/#/${match[1].toLowerCase()}/${match[2].toUpperCase()}` : '/';
 }

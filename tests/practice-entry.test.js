@@ -1,16 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import router, { PokerTable, PlayerAccount, GameRegistry } from '../worker/router.js';
+import router, { PokerTable, PlayerAccount, GameRegistry, TournamentCoordinator } from '../worker/router.js';
+import { choosePracticeAction, practiceDecision } from '../worker/practice-coach.js';
 import { openNetworkSession } from '../worker/auth.js';
 
 function state() {
   const rows = new Map();
   return {
     storage: {
-      async get(key) { return rows.get(key); },
-      async put(key, value) { rows.set(key, structuredClone(value)); },
+      async get(key) { return structuredClone(rows.get(key)); },
+      async put(key, value) {
+        if (typeof key === 'string') rows.set(key, structuredClone(value));
+        else for (const [id, item] of Object.entries(key)) rows.set(id, structuredClone(item));
+      },
       async delete(key) { return rows.delete(key); },
-      async list({ prefix }) { return new Map([...rows].filter(([key]) => key.startsWith(prefix))); },
+      async list({ prefix = '', start = '', end = '\uffff' }) { return new Map([...rows].filter(([key]) => key.startsWith(prefix) && key >= start && key < end).map(([key, value]) => [key, structuredClone(value)])); },
       setAlarm() {},
       deleteAlarm() {}
     },
@@ -21,7 +25,7 @@ function namespace(Class, env) {
   const objects = new Map();
   return { idFromName: name => name, get(name) {
     if (!objects.has(name)) objects.set(name, new Class(state(), env));
-    return { fetch: (url, init) => objects.get(name).fetch(url instanceof Request ? url : new Request(url, init)) };
+    return { fetch: (url, init) => objects.get(name).fetch(url instanceof Request ? url : new Request(url, init)), alarm: () => objects.get(name).alarm() };
   } };
 }
 const origin = 'https://poker.test';
@@ -45,8 +49,9 @@ test('a free Network player can play bots in an isolated room with the existing 
   const { token } = await created.json();
   const snapshot = await (await fetchApi('/api/practice?token=' + token, { headers: { cookie } })).json();
   assert.equal(snapshot.started, true);
-  assert.equal(snapshot.players.filter(player => player.testBot).length, 2);
+  assert.equal(snapshot.players.filter(player => player.testBot).length, 3);
   assert.equal(snapshot.players.filter(player => player.cards.some(Boolean)).length, 1);
+  assert.deepEqual(snapshot.players.filter(player => player.testBot).map(player => player.name), ['Muck Rat', 'River Goblin', 'Call Station']);
   const resumed = await (await fetchApi('/api/practice', { method: 'POST', headers: { cookie } })).json();
   assert.equal(resumed.token, token);
   assert.equal((await fetchApi('/api/practice?token=' + token, { headers: { cookie: otherCookie } })).status, 404);
@@ -56,76 +61,182 @@ test('a free Network player can play bots in an isolated room with the existing 
   assert.deepEqual(lobby.games, []);
 });
 
-test('a paid Network host can list a room that a free Network player can join', async (t) => {
+function makeEnv() {
   const env = { AUTH_SECRET: 'local-poker-hosted-fixture', CRASHOUT_POKER_ADAPTER_KEY: 'fixture-adapter'.repeat(3) };
   env.ACCOUNTS = namespace(PlayerAccount, env);
   env.TABLES = namespace(PokerTable, env);
+  env.TOURNAMENTS = namespace(TournamentCoordinator, env);
   env.GAME_REGISTRY = namespace(GameRegistry, env);
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    assert.match(String(url), /poker-host-access$/);
-    const account = JSON.parse(init.body).user_id;
-    return Response.json({ host_access: account === subject });
-  });
+  return env;
+}
+
+const api = (env, path, cookie, body) => router.fetch(new Request(origin + path, {
+  method: body === undefined ? 'GET' : 'POST',
+  headers: { cookie, 'content-type': 'application/json' },
+  body: body === undefined ? undefined : JSON.stringify(body)
+}), env);
+
+test('free Network players can create both listed and invite-link tables without querying the Store', async (t) => {
+  const env = makeEnv();
   const hostCookie = await session(env, subject);
   const guestCookie = await session(env, another);
-  const send = (path, cookie, method = 'GET') => router.fetch(new Request(origin + path, {
-    method, headers: { cookie, 'content-type': 'application/json' },
-    body: method === 'POST' ? '{}' : undefined
-  }), env);
-  assert.equal((await send('/api/tables', guestCookie, 'POST')).status, 403);
-  const created = await send('/api/tables', hostCookie, 'POST');
-  assert.equal(created.status, 200);
-  const { code } = await created.json();
-  const lobby = await (await send('/api/hosted-games', guestCookie)).json();
-  assert.equal(lobby.games.length, 1);
-  assert.equal(lobby.games[0].code, code);
+  const entitlement = t.mock.method(globalThis, 'fetch', () => { throw Error('Store offline'); });
+  assert.equal((await api(env, '/api/tables', '', {})).status, 401);
+  const privateResponse = await api(env, '/api/tables', hostCookie, { listed: false, pokerNight: { id: 'untrusted' } });
+  assert.equal(privateResponse.status, 200);
+  const privateCode = (await privateResponse.json()).code;
+  const publicResponse = await api(env, '/api/tables', hostCookie, { listed: true });
+  const code = (await publicResponse.json()).code;
+  const lobby = await (await api(env, '/api/hosted-games', guestCookie)).json();
+  assert.deepEqual(lobby.games.map(game => game.code), [code]);
   assert.equal(lobby.games[0].seated, 1);
   assert.equal('hostAccountId' in lobby.games[0], false);
-  const joined = await send(`/api/tables/${code}/join`, guestCookie, 'POST');
-  assert.equal(joined.status, 200);
-  assert.ok((await joined.json()).token);
+  for (const target of [privateCode, code]) {
+    const joined = await api(env, `/api/tables/${target}/join`, guestCookie, {});
+    assert.equal(joined.status, 200);
+    assert.ok((await joined.json()).token);
+  }
+  assert.equal(entitlement.mock.calls.length, 0);
 });
 
-test('only redeemed grants bridge hosting until Network checkout is enabled', async (t) => {
-  const env = { AUTH_SECRET: 'local-poker-transition-fixture', CRASHOUT_POKER_ADAPTER_KEY: 'fixture-adapter'.repeat(3) };
-  env.ACCOUNTS = namespace(PlayerAccount, env);
-  env.TABLES = namespace(PokerTable, env);
-  env.GAME_REGISTRY = namespace(GameRegistry, env);
-  let checkoutAvailable = false;
+test('only the Network store entitlement can open tournaments, including after a refund', async (t) => {
+  const env = makeEnv();
   let paid = false;
+  let online = true;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    if (String(url).endsWith('/poker-host-checkout')) return Response.json({ available: checkoutAvailable });
     assert.match(String(url), /poker-host-access$/);
+    if (!online) return Response.json({}, { status: 503 });
     return Response.json({ host_access: paid && JSON.parse(init.body).user_id === subject });
   });
   const hostCookie = await session(env, subject);
   const guestCookie = await session(env, another);
-  const grant = (keyId, type) => env.ACCOUNTS.get(`network:${subject}`).fetch('https://account.internal/access/host-grant', {
-    method: 'POST', body: JSON.stringify({ keyId, type })
+  const grant = await env.ACCOUNTS.get(`network:${subject}`).fetch('https://account.internal/access/host-grant', {
+    method: 'POST', body: JSON.stringify({ keyId: 'legacy', type: 'permanent' })
   });
-  const create = (cookie, config = {}) => router.fetch(new Request(origin + '/api/tables', {
-    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(config)
-  }), env);
-  const canHost = async cookie => (await (await router.fetch(new Request(origin + '/api/auth/me', {
-    headers: { cookie }
-  }), env)).json()).hostAccess;
-
-  assert.equal((await grant('existing-once', 'one-time')).status, 200);
-  assert.equal(await canHost(hostCookie), true);
-  assert.equal(await canHost(guestCookie), false);
-  assert.equal((await create(guestCookie)).status, 403);
-  assert.equal((await create(hostCookie, { startingChips: -50 })).status, 400);
-  assert.equal(await canHost(hostCookie), true);
-  assert.equal((await create(hostCookie)).status, 200);
-  assert.equal(await canHost(hostCookie), false);
-  assert.equal((await create(hostCookie)).status, 403);
-
-  assert.equal((await grant('existing-permanent', 'permanent')).status, 200);
-  assert.equal(await canHost(hostCookie), true);
-  checkoutAvailable = true;
-  assert.equal(await canHost(hostCookie), false);
-  assert.equal((await create(hostCookie)).status, 403);
+  assert.equal(grant.status, 200);
+  assert.equal((await api(env, '/api/tournaments', hostCookie, {})).status, 403);
   paid = true;
-  assert.equal(await canHost(hostCookie), true);
-  assert.equal((await create(hostCookie)).status, 200);
+  const tournament = await api(env, '/api/tournaments', hostCookie, {});
+  assert.equal(tournament.status, 201);
+  const { code } = await tournament.json();
+  assert.ok(code);
+  assert.equal((await api(env, `/api/tournaments/${code}/join`, guestCookie, {})).status, 201);
+  assert.equal((await api(env, '/api/tournaments', guestCookie, {})).status, 403);
+  paid = false;
+  assert.equal((await api(env, '/api/tournaments', hostCookie, {})).status, 403);
+  online = false;
+  assert.equal((await api(env, '/api/tournaments', hostCookie, {})).status, 503);
+  assert.equal((await api(env, '/api/tables', hostCookie, {})).status, 200);
+});
+
+test('weekly PØker Nights reserve exact player seats, promote a waitlist, and keep recaps private', async (t) => {
+  const env = makeEnv();
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', () => Response.json({ host_access: false }));
+  const host = await session(env, subject);
+  const guests = await Promise.all(Array.from({ length: 9 }, () => session(env, crypto.randomUUID())));
+  const startAt = now + 20 * 60_000;
+  const root = '/api/poker-nights';
+  assert.equal((await api(env, root, '')).status, 401);
+  const created = await api(env, root, host, { title: 'Friday PØker Night', startAt, weekly: true, listed: false });
+  assert.equal(created.status, 201);
+  const { night } = await created.json();
+  const url = root + '/' + night.id;
+  assert.deepEqual((await (await api(env, root, guests[0])).json()).nights, []);
+  for (let i = 0; i < 9; i++) {
+    const result = await (await api(env, url + '/seat', guests[i], { going: true })).json();
+    assert.equal(result.night.reservation, i < 7 ? 'confirmed' : 'waitlist');
+    assert.equal('queue' in result.night, false);
+  }
+  assert.equal((await api(env, url + '/open', host, {})).status, 409);
+  assert.equal((await api(env, url + '/open', guests[0], {})).status, 403);
+  await api(env, url + '/seat', guests[0], { going: false });
+  assert.equal((await (await api(env, url, guests[7])).json()).night.reservation, 'confirmed');
+  assert.equal((await (await api(env, url, guests[8])).json()).night.waitPosition, 1);
+
+  now = startAt - 10 * 60_000;
+  await env.GAME_REGISTRY.get('poker-nights').alarm();
+  const opened = await (await api(env, url + '/open', host, {})).json();
+  assert.ok(opened.code);
+  assert.deepEqual(await (await api(env, url + '/open', host, {})).json(), opened);
+  const game = '/api/tables/' + opened.code;
+  const hostSeat = await (await api(env, game + '/recover', host, {})).json();
+  assert.ok(hostSeat.token);
+  assert.equal((await api(env, game + '/join', guests[8], { accountId: 'spoof' })).status, 409);
+  assert.equal((await api(env, url + '/seat', guests[8], { going: false })).status, 409);
+  const first = await (await api(env, game + '/join', guests[1], {})).json();
+  assert.deepEqual(await (await api(env, game + '/join', guests[1], {})).json(), first);
+  assert.equal((await api(env, game + '/action', host, { type: 'start', token: hostSeat.token })).status, 400);
+  now = startAt + 1000;
+  assert.equal((await api(env, game + '/action', host, { type: 'start', token: hostSeat.token })).status, 400);
+
+  const participants = new Map([[hostSeat.token, host], [first.token, guests[1]]]);
+  const entries = await Promise.all(guests.slice(2, 8).map(async cookie => [await (await api(env, game + '/join', cookie, {})).json(), cookie]));
+  for (const [entry, cookie] of entries) {
+    assert.ok(entry.token);
+    participants.set(entry.token, cookie);
+  }
+  assert.equal(participants.size, 8);
+  let state = await (await api(env, game + '/action', host, { type: 'start', token: hostSeat.token })).json();
+  assert.equal(state.started, true);
+  assert.equal(state.capacity, 8);
+  const playerTokens = new Map();
+  for (const [token, cookie] of participants) {
+    const snapshot = await (await api(env, game + '?token=' + token, cookie)).json();
+    playerTokens.set(snapshot.viewer.id, { token, cookie });
+  }
+  for (let i = 0; state.street !== 'showdown' && i < 8; i++) {
+    const acting = state.players.find(player => player.turn);
+    const { token, cookie } = playerTokens.get(acting.id);
+    const response = await api(env, game + '/action', cookie, { type: 'fold', token });
+    assert.equal(response.status, 200);
+    state = await response.json();
+  }
+  assert.equal(state.street, 'showdown');
+  assert.equal((await api(env, game + '/action', host, { type: 'end', token: hostSeat.token })).status, 200);
+  const { hand } = await (await api(env, url + '/recap', guests[7])).json();
+  assert.ok(hand.replay.steps.length);
+  assert.equal(hand.revealed.length, 0);
+  assert.equal(hand.replay.steps.some(step => step.players.some(player => 'cards' in player || 'accountId' in player || 'token' in player)), false);
+  assert.equal((await api(env, url + '/recap', guests[8])).status, 404);
+  now = startAt + 61 * 60_000;
+  await env.GAME_REGISTRY.get('poker-nights').alarm();
+  const detail = (await (await api(env, url, guests[7])).json()).night;
+  assert.ok(detail.nextId);
+  const next = (await (await api(env, root + '/' + detail.nextId, guests[7])).json()).night;
+  assert.equal(next.startAt, startAt + 7 * 86400000);
+  assert.equal(next.reservation, null);
+  assert.equal(next.seatCount, 1);
+});
+
+test('the retention endpoint is admin-only and counts a later UTC day once per player', async (t) => {
+  const env = { ...makeEnv(), ACCESS_ADMIN_SECRET: 'local-admin' };
+  const stub = env.GAME_REGISTRY.get('poker-player-return');
+  const now = Date.now();
+  const data = (accounts, at) => stub.fetch('https://games.internal/player-return', {
+    method: 'POST', body: JSON.stringify({ accounts, at })
+  });
+  await data(['one', 'two', 'two'], now - 15 * 86400000);
+  await data(['one', 'two'], now - 15 * 86400000);
+  await data(['one'], now - 4 * 86400000);
+  await data(['one'], now - 3 * 86400000);
+  await data(['two'], now);
+  const endpoint = origin + '/api/access/admin/player-return';
+  assert.equal((await router.fetch(new Request(endpoint), env)).status, 403);
+  const { cohorts } = await (await router.fetch(new Request(endpoint, {
+    headers: { authorization: 'Bearer local-admin' }
+  }), env)).json();
+  assert.equal(cohorts.length, 1);
+  assert.deepEqual({ ...cohorts[0], date: null }, { date: null, first: 2, returned: 1, complete: true });
+});
+
+
+test('practice personalities weigh the same decision differently using own cards and the board', () => {
+  const spot = { hole: ['Jc', '9d'], board: ['Ah', '4d', 'Js'], canRaise: true, canAllIn: true, raiseTo: 90, chips: 2400, pot: 180, toCall: 20 };
+  assert.equal(choosePracticeAction({ ...spot, style: 'tight' }, 50).type, 'fold');
+  assert.equal(choosePracticeAction({ ...spot, style: 'loose' }, 50).type, 'call');
+  assert.deepEqual(choosePracticeAction({ ...spot, toCall: 0, style: 'aggressive' }, 8), { type: 'raise', amount: 90 });
+  assert.equal(choosePracticeAction({ ...spot, toCall: 0, style: 'tight' }, 8).type, 'check');
+  assert.match(practiceDecision({ type: 'call', toCall: 20, pot: 180, chips: 2400, street: 'flop' }), /10% equity/);
 });

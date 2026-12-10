@@ -9,6 +9,12 @@ const approved = {
   'src/private-access.css': '11d02619b4505939dab2b5c9a648c7863684fb2d'
 };
 const requiredAssets = {
+  'assets/poker-coral/felt.webp': '992e666ef5985ed332ef97dc86906e6261d696fd',
+  'assets/poker-coral/lobby-wall-small.webp': '73e784c82e07096ed171b5cf5f6e0548b162808c',
+  'assets/poker-coral/lobby-wall.webp': 'ba664d024b3ddf7bb54557e77af4bdf9837a4a63',
+  'assets/poker-coral/rail.webp': 'cd52e814f45e20d185c1a4ba8bf44bbf8ff00374',
+  'assets/poker-coral/social.webp': '626c62d05682c180360e497c50a6030be50da403',
+  'assets/poker-coral/table-room.webp': '39d3adc35e0dee8ff04832dfe81e0cd2b716bdfe',
   'assets/poker-appearance/baddie.webp': '668f158802213461fe94264ac5e490930ac5d878',
   'assets/poker-appearance/default.webp': 'f850eb25f6e57d930b950b929c0c1f9d7aaaf332',
   'assets/poker-appearance/junkie.webp': 'd04a3928416195e373c6ecf41044f45970b6690e',

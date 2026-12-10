@@ -50,14 +50,16 @@ test('invite grants are account-bound and do not grant hosting',async()=>{
  assert.equal(allowed.allowed,true);assert.equal(denied.allowed,false);assert.equal(profile.account.access.canHost,false);assert.equal(profile.account.access.latestInvite.code,'ABC123');
 });
 
-test('Network players can enter hosted games without an invite grant, but cannot create one without the pass',async()=>{
+test('Network players can enter both games free, while the pass gates tournament creation',async()=>{
  const ns=new AccountNamespace(),secret='access-gate-secret',env={ACCOUNTS:ns,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'a'.repeat(32)};
  await accountRequest(env,guest,'/sync');
  const c=await cookie(guest,secret),originalFetch=globalThis.fetch;
  globalThis.fetch=async()=>Response.json({host_access:false});
  try{
-  const gated=await gatePokerRequest(new Request('https://crashout.test/api/tables',{method:'POST',headers:{cookie:c},body:'{}'}),env);
+  const gated=await gatePokerRequest(new Request('https://crashout.test/api/tournaments',{method:'POST',headers:{cookie:c},body:'{}'}),env);
   assert.equal(gated.response.status,403);
+  const table=await gatePokerRequest(new Request('https://crashout.test/api/tables',{method:'POST',headers:{cookie:c},body:'{}'}),env);
+  assert.equal(table.response,null);
   for(const path of ['/api/tables/ABC123','/api/tournaments/ABC123']){
    const joined=await gatePokerRequest(new Request('https://crashout.test'+path+'/join',{method:'POST',headers:{cookie:c},body:'{}'}),env);
    assert.equal(joined.response,null);
@@ -73,7 +75,7 @@ test('authenticated game entry carries the player avatar into the table payload'
  assert.equal(gated.response,null);const body=await gated.request.json();assert.equal(body.name,'Guest');assert.equal(body.accountId,'guest-account');assert.equal(body.avatarUrl,'https://cdn.example.test/guest.png');
 });
 
-test('Network host purchase enables both types of game creation and records a listed lobby',async()=>{
+test('the Network entitlement gates tournaments and both game types can be listed',async()=>{
  const ns=new AccountNamespace(),secret='host-finalize-secret',records=[];
  const env={ACCOUNTS:ns,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'a'.repeat(32),
   GAME_REGISTRY:{idFromName:name=>name,get:()=>({fetch:async request=>{
@@ -100,7 +102,7 @@ test('Network host purchase enables both types of game creation and records a li
   }
   assert.deepEqual(records.map(({kind,listed})=>[kind,listed]),[['table',true],['tournament',true]]);
   entitled=false;
-  const denied=await gatePokerRequest(new Request('https://crashout.test/api/tables',
+  const denied=await gatePokerRequest(new Request('https://crashout.test/api/tournaments',
    {method:'POST',headers:{cookie:ck},body:'{}'}),env);
   assert.equal(denied.response.status,403);
  }finally{globalThis.fetch=originalFetch}

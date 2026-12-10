@@ -1,5 +1,4 @@
 import{authenticatedIdentity}from'./auth.js';
-import{accountRequest}from'./account-links.js';
 import{isTerminalGameStatus}from'./game-registry.js';
 import{MTT_MAX_PLAYERS}from'./mtt.js';
 
@@ -20,7 +19,7 @@ function cleanKind(value){return value==='tournament'?'tournament':value==='tabl
 function adminAllowed(req,env){const expected=String(env?.ACCESS_ADMIN_SECRET||''),header=String(req.headers.get('authorization')||''),token=header.startsWith('Bearer ')?header.slice(7):String(req.headers.get('x-crashout-admin-key')||'');return!!expected&&token===expected}
 export async function handleAccessApi(req,env){
  const u=new URL(req.url);if(!u.pathname.startsWith('/api/access/'))return null;
- if(!/^\/api\/access\/admin\/games(?:\/|$)/.test(u.pathname)&&!['/api/access/shyst-admin/redeem','/api/access/admin/keys'].includes(u.pathname))return json({error:'Not found.'},404);
+ if(!/^\/api\/access\/admin\/games(?:\/|$)/.test(u.pathname)&&!['/api/access/shyst-admin/redeem','/api/access/admin/keys','/api/access/admin/player-return'].includes(u.pathname))return json({error:'Not found.'},404);
  let body={};if(req.method==='POST')try{body=await req.json()}catch{}
  try{
   if(u.pathname==='/api/access/shyst-admin/redeem'&&req.method==='POST'){
@@ -45,6 +44,12 @@ export async function handleAccessApi(req,env){
     const result=await callRegistry(env,'/admin/list',{method:'GET'});
     return json({keys:(result.keys||[]).filter(key=>key.type==='shyst-admin')});
    }
+  }
+  if(u.pathname==='/api/access/admin/player-return'&&req.method==='GET'){
+   if(!adminAllowed(req,env))return json({error:'Admin access required.'},403);
+   if(!env.GAME_REGISTRY)return json({error:'Game registry is not configured.'},503);
+   const stub=env.GAME_REGISTRY.get(env.GAME_REGISTRY.idFromName('poker-player-return'));
+   return await stub.fetch(new Request('https://games.internal/player-return'));
   }
   if(u.pathname==='/api/access/admin/games'&&req.method==='GET'){
    if(!adminAllowed(req,env))return json({error:'Admin access required.'},403);if(!env?.GAME_REGISTRY)return json({error:'Game registry is not configured.'},503);return json({games:await refreshedGames(env)})
@@ -73,7 +78,7 @@ export async function hostedLobby(req,env){
   const open=await Promise.all(candidates.map(async game=>{
    try{
     const details=await adminGameSummary(env,game.kind,game.code);
-    const capacity=game.kind==='table'?9:MTT_MAX_PLAYERS;
+    const capacity=game.kind==='table'?(details.capacity||9):MTT_MAX_PLAYERS;
     const seated=Math.max(0,Number(details.playerCount??details.players?.length)||0);
     if(details.status!=='lobby'||details.registrationOpen===false||seated>=capacity)return null;
     return {kind:game.kind,code:game.code,host:details.hostName||game.hostName||'Host',seated,capacity};
@@ -85,15 +90,10 @@ export async function hostedLobby(req,env){
 
 export async function finalizeHostedGame(env,gated,response){
  if(!gated.identity||!gated.hostKind)return response;
- if(gated.hostReservationId){
-  const path=response.ok?'/access/host-finalize':'/access/host-release';
-  try{await accountRequest(env,gated.identity,path,{reservationId:gated.hostReservationId})}
-  catch(error){console.error('host_access_reservation_failed',{kind:gated.hostKind,error:error.message})}
- }
  if(!response.ok)return response;
  const body=await response.clone().json().catch(()=>({}));
  const code=cleanCode(body.code);
  if(code)await recordGame(env,{kind:gated.hostKind,code,hostAccountId:gated.canonicalId,
-  hostName:gated.identity.displayName,listed:true});
+  hostName:gated.identity.displayName,listed:gated.listed});
  return response;
 }

@@ -1,3 +1,6 @@
+import { PlayerReturn } from './player-return.js';
+import { PokerNights } from './poker-nights.js';
+
 const PREFIX='game:';
 
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}})}
@@ -28,7 +31,8 @@ function compactRecord(record={}){
 }
 
 export class GameRegistry{
- constructor(ctx,env){this.ctx=ctx;this.env=env}
+ constructor(ctx,env){this.ctx=ctx;this.env=env;this.nights=new PokerNights(ctx.storage,env);this.playerReturn=new PlayerReturn(ctx.storage)}
+ async alarm(){await this.nights.alarm()}
  async get(kind,code){return await this.ctx.storage.get(gameKey(kind,code))||null}
  async put(record){const clean=compactRecord(record);await this.ctx.storage.put(gameKey(clean.kind,clean.code),clean);return clean}
  async list(){
@@ -38,7 +42,7 @@ export class GameRegistry{
   return games
  }
  async fetch(req){
-  const u=new URL(req.url);let body={};if(req.method==='POST')try{body=await req.json()}catch{}
+  const u=new URL(req.url);if(u.pathname==='/player-return')return this.playerReturn.fetch(req);if(u.pathname==='/nights'&&req.method==='POST')return this.nights.fetch(req);let body={};if(req.method==='POST')try{body=await req.json()}catch{}
   if(u.pathname==='/record'&&req.method==='POST'){
    const kind=cleanKind(body.kind),code=cleanCode(body.code);if(!kind||!code)return json({error:'Valid game kind and code required.'},400);
    const existing=await this.get(kind,code),now=Date.now(),next={...(existing||{}),kind,code,listed:existing?.listed===true||body.listed===true,hostAccountId:body.hostAccountId??existing?.hostAccountId??null,hostName:body.hostName??existing?.hostName??null,createdAt:Number(existing?.createdAt)||Number(body.createdAt)||now,lastActivityAt:Math.max(Number(existing?.lastActivityAt)||0,Number(body.lastActivityAt)||now),status:String(existing?.status||body.status||'lobby')};

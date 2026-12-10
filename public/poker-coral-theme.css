@@ -1,0 +1,27 @@
+:root[data-poker-skin="default"], .pokerSkinTile[data-skin-preview="default"] {
+  --p-bg: #0c161b;
+  --p-panel: #121e22;
+  --p-raised: #1b2c30;
+  --p-fg: #f4eadc;
+  --p-muted: #bac9c7;
+  --p-border: #39494b;
+  --p-accent: var(--poker-brand-orange, #ff8569);
+  --p-ink: #26130f;
+  --p-metal: #587477;
+  --p-felt: #153c43;
+  --p-felt-dark: #102a31;
+  --p-back: #191b1b;
+  --p-back-mark: var(--p-accent);
+  --p-art: url('/assets/poker-coral/lobby-wall.webp');
+  --p-ornament: repeating-linear-gradient(133deg, #e7ddc416 0 1px, transparent 1px 5px);
+  --p-radius: 9px;
+}
+
+:root[data-poker-skin="default"] {
+  --policy-bg: var(--p-bg);
+  --policy-panel: var(--p-panel);
+  --policy-line: var(--p-border);
+  --policy-text: var(--p-fg);
+  --policy-accent: var(--p-accent);
+  --policy-art: var(--p-art);
+}

@@ -22,3 +22,21 @@ test('missing Telegram configuration or account target never throws into poker',
 
 
 test('turn reminders deep-link quick tables and tournaments to the correct Mini App route',()=>{const env={TELEGRAM_BOT_USERNAME:'CrashoutPokerBot'},quick=telegramNotificationPayload(env,{kind:'turn-reminder',code:'ABC123'}),mtt=telegramNotificationPayload(env,{kind:'turn-reminder',code:'MTT999',tournamentCode:'MTT999',tableNumber:3});assert.equal(quick.buttonText,'OPEN TABLE');assert.equal(quick.url,'https://t.me/CrashoutPokerBot?startapp=table_ABC123');assert.equal(mtt.buttonText,'OPEN TOURNAMENT');assert.equal(mtt.url,'https://t.me/CrashoutPokerBot?startapp=tournament_MTT999');assert.match(mtt.text,/Table 3/)});
+
+test('opt-in PØker Night alerts link back to the scheduled game and expire after its seating hold', async () => {
+  const env = { ...envWithTarget({ pokerNightReminder: true }), CRASHOUT_OIDC_REDIRECT_URI: 'https://poker.test/api/auth/crashout/callback' };
+  const startAt = Date.now() + 60_000;
+  const eventId = '426b1baa-c0ba-4fe6-8557-d1262700bd99';
+  let posted = 0;
+  const event = { kind: 'poker-night-seat', eventId, eventTitle: 'Friday PØker Night', startAt, expiresAt: startAt + 15 * 60_000 };
+  const sender = async (_url, init) => {
+    posted++;
+    assert.equal(JSON.parse(init.body).reply_markup.inline_keyboard[0][0].url, 'https://poker.test/#/night/' + eventId);
+    return Response.json({ ok: true });
+  };
+  const enabled = { chatId: '99887766', preferences: { pokerNightReminder: true } };
+  assert.equal((await sendTelegramNotificationToTarget(env, enabled, event, sender)).sent, true);
+  assert.equal((await sendTelegramNotificationToTarget(env, { chatId: enabled.chatId }, event, sender)).reason, 'disabled');
+  assert.equal((await sendTelegramNotificationToTarget(env, enabled, { ...event, expiresAt: Date.now() - 1 }, sender)).reason, 'expired');
+  assert.equal(posted, 1);
+});

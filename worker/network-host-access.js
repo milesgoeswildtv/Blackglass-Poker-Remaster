@@ -18,13 +18,3 @@ export async function pokerNetworkAccount(env, userId) {
 export async function pokerHostAccess(env, userId) {
   return (await pokerNetworkAccount(env, userId)).host_access;
 }
-
-export async function pokerHostCheckoutAvailable() {
-  const response = await fetch(functionsUrl + 'poker-host-checkout', {
-    signal: AbortSignal.timeout(5000)
-  });
-  if (!response.ok) throw new Error('Network checkout status is unavailable.');
-  const { available } = await response.json();
-  if (typeof available !== 'boolean') throw new Error('Invalid Network checkout status.');
-  return available;
-}

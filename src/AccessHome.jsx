@@ -8,6 +8,7 @@ export function networkSignIn(next = '') {
 }
 
 export function HostedGames() {
+  const [joinCode, setJoinCode] = useState('');
   const [games, setGames] = useState([]);
   const [status, setStatus] = useState('loading');
   const [refresh, setRefresh] = useState(0);
@@ -22,11 +23,12 @@ export function HostedGames() {
     }).catch(() => {
       if (!controller.signal.aborted) setStatus('error');
     });
-    return () => controller.abort();
+    const timer = setInterval(() => setRefresh(current => current + 1), 30000);
+    return () => { controller.abort(); clearInterval(timer); };
   }, [refresh]);
 
-  return <section className="bgHostedGames" aria-label="Hosted games">
-    <header><h2>Hosted games</h2>
+  return <section className="bgHostedGames" aria-label="Open games">
+    <header><h2>Open games</h2>
       <button type="button" onClick={() => { setStatus('loading'); setRefresh(current => current + 1); }}
         disabled={status === 'loading'}>Refresh</button>
     </header>
@@ -35,15 +37,22 @@ export function HostedGames() {
     {status === 'ready' && (games.length ? <ul>{games.map(game =>
       <li key={`${game.kind}-${game.code}`}>
         <a href={`#/${game.kind}/${game.code}`}>
-          <span><b>{game.host}</b><small>{game.kind === 'tournament' ? 'Tournament' : 'Quick table'}</small></span>
+          <span><b>{game.host}</b><small>{game.kind === 'tournament' ? 'Tournament' : 'Table'}</small></span>
           <span>{game.seated}{game.capacity ? ` / ${game.capacity}` : ' seated'} <b>Join →</b></span>
         </a>
       </li>
-    )}</ul> : <p>No hosted games are open right now.</p>)}
+    )}</ul> : <p>No public games are open right now.</p>)}
+    <form className="lobbyJoinCode" onSubmit={event => {
+      event.preventDefault();
+      if (/^[A-Z0-9]{6}$/.test(joinCode)) location.hash = '#/table/' + joinCode;
+    }}>
+      <label>Friend’s table code<input value={joinCode} onChange={event => setJoinCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} placeholder="6 characters" autoComplete="off" spellCheck={false}/></label>
+      <button type="submit" disabled={joinCode.length !== 6}>Join table</button>
+    </form>
   </section>;
 }
 
-export default function AccessHome({ account, authLoading, authError, onCreate }) {
+export default function AccessHome({ account, authLoading, authError, onCreate, tableFirst = false }) {
   const callback = new URLSearchParams(location.search).get('network');
   const callbackMessage = {
     cancelled: 'Sign-in was cancelled.',
@@ -57,14 +66,13 @@ export default function AccessHome({ account, authLoading, authError, onCreate }
     <a className="pokerPrimary" href={networkSignIn()}>Log in through CrashØut NetwØrk <span aria-hidden="true">→</span></a>
   </section>;
 
+  const practice = <a className={tableFirst ? 'pokerSecondary' : 'pokerPrimary'} href="#/practice">
+    Play bots <span aria-hidden="true">→</span>
+  </a>;
+  const create = <button type="button" className={tableFirst ? 'pokerPrimary' : 'pokerSecondary'}
+    onClick={onCreate}>Create a table</button>;
+
   return <div className="pokerLobbyActions">
-    <div className="bgLobbyActions">
-      <a className="pokerPrimary" href="#/practice">Play bots <span aria-hidden="true">→</span></a>
-      {account.hostAccess === true
-        ? <button type="button" className="pokerSecondary" onClick={onCreate}>Create game</button>
-        : account.hostAccess === null
-          ? <p role="status">Host access could not be checked.</p>
-          : <a className="pokerSecondary" href={NETWORK_HOST_STORE}>Get permanent host access <b>$25</b></a>}
-    </div>
+    <div className="bgLobbyActions">{tableFirst ? <>{create}{practice}</> : <>{practice}{create}</>}</div>
   </div>;
 }

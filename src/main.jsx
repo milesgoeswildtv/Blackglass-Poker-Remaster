@@ -1,4 +1,5 @@
 import React from'react';
+import { PokerName } from './PokerName.jsx';
 import{createRoot}from'react-dom/client';
 import App from'./App.jsx';
 import'./production-system.css';
@@ -10,6 +11,7 @@ import'./telegram.css';
 import'./black-glass.css';
 import './poker-theme.css';
 import './playing-card.css';
+import './coral-room.css';
 import { AppearanceProvider } from './Appearance.jsx';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';
@@ -23,7 +25,7 @@ function render(){
 
 async function boot(){
  if(afterdarkPreview){render();return}
- root.render(<div className="telegramBoot">Opening PØker…</div>);
+ root.render(<div className="telegramBoot"><span>Opening <PokerName/>…</span></div>);
  await bootstrapPlatform();
  installSessionRouting();
  addEventListener('hashchange',render);

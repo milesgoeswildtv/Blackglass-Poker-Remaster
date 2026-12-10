@@ -1,3 +1,4 @@
+import { PokerName } from './PokerName.jsx';
 import React,{useEffect,useState}from'react';
 import{assets}from'./assets.js';
 import{TableTopbar,PokerFelt,TableHUD}from'./TableSurface.jsx';
@@ -170,14 +171,14 @@ function depth(el){let n=0;for(let p=el;p;p=p.parentElement)n++;return n}
 
 function HomePreview(){
  return <main className="homeShell"><div className="homeFrame">
-  <header className="homeTopline"><div className="homeBrand"><h1>PØker</h1><p>Private tables • Tournaments • Invite only.</p></div><button className="homeIdentityTicket" type="button"><span className="homeIdentityAvatar"><i>MH</i></span><span className="homeIdentityCopy"><strong>Miles</strong><small>@milesgoeswild</small></span><span className="homeIdentityAction">PROFILE</span></button></header>
+  <header className="homeTopline"><div className="homeBrand"><h1><span><PokerName/></span></h1><p>Private tables • Tournaments • Invite only.</p></div><button className="homeIdentityTicket" type="button"><span className="homeIdentityAvatar"><i>MH</i></span><span className="homeIdentityCopy"><strong>Miles</strong><small>@milesgoeswild</small></span><span className="homeIdentityAction">PROFILE</span></button></header>
   <section className="homeHero"><div className="homeAssetEntry"><div className="homeHostBoard"><div className="homeHostIdentity"><span>HOST ACCESS</span><strong>Miles</strong><small>Permanent Host</small></div><div className="homePlayPair"><button type="button" className="homeAction homeActionPrimary"><small>OPEN A ROOM</small><b>CREATE GAME</b><span>Quick Table or Tournament</span></button><button type="button" className="homeAction homeActionPrimary"><small>USE A CODE</small><b>JOIN GAME</b><span>Six-character private game code</span></button></div></div></div></section>
   <section className="homeUtilityEntry"><button type="button"><span>ENGINE + FAIRNESS</span><small>Architecture, fairness and published mass-simulation audit</small><em>OPEN REPORT →</em></button></section>
-  <footer className="homeFooter"><div className="homeLegal"><span>PØker</span><span>PRIVATE PLAY-CHIP POKER • CRASHOUT ACCOUNT REQUIRED</span></div></footer>
+  <footer className="homeFooter"><div className="homeLegal"><span><PokerName/></span><span>PRIVATE PLAY-CHIP POKER • CRASHOUT ACCOUNT REQUIRED</span></div></footer>
  </div></main>;
 }
 function InvitePreview(){
- return <main className="tablePage afterdarkInvitePage" style={gameplayStyle}><div className="topbar"><button className="ghost">← Lobby</button><div><b>TABLE {CODE}</b><span> Private PØker tournament • LIVE</span></div></div><section className="inviteJoin productionInvite"><div className="mark bigMark">FT</div><span className="eyebrow">YOU&apos;VE BEEN INVITED</span><h2>Take a seat at Table {CODE}</h2><p>Your PØker identity is locked in. Take a seat now, or watch from the rail without affecting the game.</p><button className="primary">Take My Seat</button><button className="watchButton">Watch Table</button><small>6/9 players seated • 2 watching</small></section></main>;
+ return <main className="tablePage afterdarkInvitePage" style={gameplayStyle}><div className="topbar"><button className="ghost">← Lobby</button><div><b>TABLE {CODE}</b><span> Private <PokerName/> tournament • LIVE</span></div></div><section className="inviteJoin productionInvite"><div className="mark bigMark">FT</div><span className="eyebrow">YOU&apos;VE BEEN INVITED</span><h2>Take a seat at Table {CODE}</h2><p>Your <PokerName/> identity is locked in. Take a seat now, or watch from the rail without affecting the game.</p><button className="primary">Take My Seat</button><button className="watchButton">Watch Table</button><small>6/9 players seated • 2 watching</small></section></main>;
 }
 function PregamePreview(){
  const me=pregameState.players[0];

@@ -1,9 +1,10 @@
 import React from 'react';
+import { PokerName } from './PokerName.jsx';
 import { Card } from './PlayingCard.jsx';
 import { SKINS, useAppearance } from './Appearance.jsx';
 
 export function Wordmark() {
-  return <span className="pokerWordmark" aria-label="PØker">P<span>Ø</span>ker</span>;
+  return <span className="pokerWordmark" aria-label="PØker"><PokerName/></span>;
 }
 
 export function TablePreview({ occupants, capacity = 8 }) {

@@ -38,7 +38,7 @@ export function TableDrawers({ state, code, kind, left, right, chat, closeLeft, 
     <Drawer id="session-drawer" title="Table & Hand Log" open={right} onClose={closeRight}>
       <dl className="bgTableDetails">
         <div><dt>Connection</dt><dd>{realtime === 'live' ? 'Live' : realtime === 'moving' ? 'Moving seats' : 'Connecting'}</dd></div>
-        <div><dt>Seated</dt><dd>{state.players.length} / 9</dd></div>
+        <div><dt>Seated</dt><dd>{state.players.length} / {state.capacity||9}</dd></div>
         <div><dt>On the rail</dt><dd>{state.spectatorCount || 0}</dd></div>
         <div><dt>Next blinds</dt><dd>{next.map(value => Number(value).toLocaleString()).join(' / ')}</dd></div>
         <div><dt>Level clock</dt><dd>{blindLeft}</dd></div>
@@ -53,6 +53,10 @@ export function TableDrawers({ state, code, kind, left, right, chat, closeLeft, 
           if (window.confirm('End this game for everyone at this table?')) onAction('end');
         }}>End Game</button>
       </>}
+      {kind === 'practice' && <section className="practiceReview">
+        <h3>Practice review</h3>
+        <p>{state.handHistory?.[0]?.practiceReview || 'Finish a hand to review your last decision. Muck Rat plays tight, River Goblin applies pressure, and Call Station calls wide.'}</p>
+      </section>}
       <HistoryPanel history={state.handHistory} onReplay={onReplay}/>
     </Drawer>
     <Drawer id="chat-drawer" title="Table Chat" open={chat} onClose={closeChat}>
