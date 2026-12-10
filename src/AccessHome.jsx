@@ -52,7 +52,7 @@ export function HostedGames() {
   </section>;
 }
 
-export default function AccessHome({ account, authLoading, authError, onCreate }) {
+export default function AccessHome({ account, authLoading, authError, onCreate, tableFirst = false }) {
   const callback = new URLSearchParams(location.search).get('network');
   const callbackMessage = {
     cancelled: 'Sign-in was cancelled.',
@@ -66,10 +66,13 @@ export default function AccessHome({ account, authLoading, authError, onCreate }
     <a className="pokerPrimary" href={networkSignIn()}>Log in through CrashØut NetwØrk <span aria-hidden="true">→</span></a>
   </section>;
 
+  const practice = <a className={tableFirst ? 'pokerSecondary' : 'pokerPrimary'} href="#/practice">
+    Play bots <span aria-hidden="true">→</span>
+  </a>;
+  const create = <button type="button" className={tableFirst ? 'pokerPrimary' : 'pokerSecondary'}
+    onClick={onCreate}>Create a table</button>;
+
   return <div className="pokerLobbyActions">
-    <div className="bgLobbyActions">
-      <a className="pokerPrimary" href="#/practice">Play bots <span aria-hidden="true">→</span></a>
-      <button type="button" className="pokerSecondary" onClick={onCreate}>Create a table</button>
-    </div>
+    <div className="bgLobbyActions">{tableFirst ? <>{create}{practice}</> : <>{practice}{create}</>}</div>
   </div>;
 }

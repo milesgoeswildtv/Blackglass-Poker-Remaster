@@ -1,4 +1,5 @@
 import React from 'react';
+import { PokerName } from '../PokerName.jsx';
 import { STATION_NAME } from '../../packages/crashout-station/index.js';
 import { usePokerAudio, useStation } from './audio-context.js';
 import { styles } from './sound-library.js';
@@ -141,7 +142,7 @@ export function AudioSettings({ openStation }) {
         <Mute label="Mute all audio" value={prefs.masterMuted} onChange={masterMuted => update({ masterMuted })}/>
       </div>
     </fieldset>
-    <fieldset><legend>PØker SFX</legend>
+    <fieldset><legend><PokerName/> SFX</legend>
       <Toggle checked={prefs.gameEnabled} onChange={gameEnabled => update({ gameEnabled })}>Gameplay sound effects</Toggle>
       <div className="audioLevelRow">
         <Volume label="Gameplay SFX volume" value={prefs.gameVolume} onChange={gameVolume => update({ gameVolume })}/>
