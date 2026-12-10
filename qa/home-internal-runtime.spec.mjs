@@ -54,6 +54,7 @@ async function mockApis(page, displayName = 'Miles QA') {
     if (path === '/api/auth/me') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(accountFixture(displayName)) });
     }
+    if (path === '/api/poker-nights') return route.fulfill({ json: { nights: [] } });
     if(path==='/api/hosted-games'){
       return route.fulfill({json:{games:[{kind:'table',code:'NEW123',host:'QA Host',seated:1,capacity:9}]}});
     }
@@ -109,7 +110,7 @@ test('hosted room uses the existing seat action without claiming an invite', asy
 test('Create retains presets, custom fields, toggles and both create action payload paths', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 820 });
   const observed = await openHome(page);
-  await page.getByRole('button', { name: /CREATE GAME/i }).click();
+  await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
 
   const dialog = page.getByRole('dialog', { name: /Build the room/i });
   await expect(dialog).toBeVisible();
@@ -148,7 +149,7 @@ test('Profile retains Appearance, Network account, notifications and lifetime st
   await expect(drawer).not.toContainText('Booster Loadout');
   await expect(drawer).toContainText('CrashØut NetwØrk account');
   await expect(drawer).toContainText('Telegram Notifications');
-  await expect(drawer.getByRole('link', { name: 'View permanent host access' })).toHaveAttribute('href', 'https://crashout-network.pages.dev/#shop/poker');
+  await expect(drawer.getByRole('link', { name: 'View tournament host license' })).toHaveAttribute('href', 'https://crashout-network.pages.dev/#shop/poker');
   await expect(drawer).toContainText('AshesToAshesAndBackAgain');
 
   await shot(page, 'internal-profile-desktop');
@@ -182,7 +183,7 @@ test('Engine Why/Audit local-state navigation and close semantics survive', asyn
 });
 
 for (const [surface, open] of [
-  ['create', async page => page.getByRole('button', { name: /CREATE GAME/i }).click()],
+  ['create', async page => page.getByRole('button', { name: /CREATE A TABLE/i }).click()],
   ['hosted-games', async page => expect(page.getByRole('link',{name:/QA Host/})).toBeVisible()],
   ['profile', async page => page.getByRole('button', { name: /Open player profile/i }).click()],
   ['engine', async page => page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click()]
@@ -200,7 +201,7 @@ for (const [surface, open] of [
 test('Create remains usable under independent short-height pressure', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 600 });
   await openHome(page);
-  await page.getByRole('button', { name: /CREATE GAME/i }).click();
+  await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
   const dialog = page.getByRole('dialog', { name: /Build the room/i });
   await expect(dialog).toBeVisible();
   await shot(page, 'internal-create-short-height');
@@ -254,7 +255,7 @@ test('the hosted directory links remain usable on desktop and portrait',async({p
 test('Create compact title does not collide with the close control', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page);
-  await page.getByRole('button', { name: /CREATE GAME/i }).click();
+  await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
   const dialog = page.getByRole('dialog', { name: /Build the room/i });
   const title = await rect(dialog.locator('.homeCreateTitle h2'));
   const close = await rect(dialog.getByLabel('Close create game settings'));
@@ -276,3 +277,42 @@ test('Profile long identity stays contained inside the drawer', async ({ page })
   const overflow = await drawer.evaluate(el => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+const testNightId = '426b1baa-c0ba-4fe6-8557-d1262700bd99';
+
+for (const [width, height] of [[1440, 900], [390, 844], [320, 740]]) {
+  test(`PØker Night lobby and reserve or release at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockApis(page);
+    let going = false;
+    const row = () => ({
+      id: testNightId, title: 'Friday PØker Night', host: 'Miles QA', startAt: Date.UTC(2027, 0, 8, 20),
+      status: 'upcoming', weekly: true, listed: true, seatCount: going ? 8 : 7,
+      capacity: 8, waitCount: 0, canRsvp: true, reservation: going ? 'confirmed' : null
+    });
+    await page.route('**/api/poker-nights**', async route => {
+      if (route.request().method() === 'POST') {
+        going = route.request().postDataJSON().going;
+        return route.fulfill({ json: { night: row() } });
+      }
+      return route.fulfill({ json: route.request().url().includes(testNightId) ? { night: row() } : { nights: [row()] } });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Open games' })).toBeVisible();
+    const calendar = page.getByRole('region', { name: 'Upcoming PØker Nights' });
+    await expect(calendar.getByRole('link', { name: 'Friday PØker Night' })).toBeVisible();
+    await calendar.getByRole('button', { name: 'Reserve seat' }).click();
+    await expect(calendar.getByText('Your seat is confirmed.', { exact: true })).toBeVisible();
+    await calendar.getByRole('button', { name: 'Schedule a night' }).click();
+    await expect(calendar.getByRole('textbox', { name: 'Game name' })).toBeVisible();
+    await expect(calendar.getByText('Repeat weekly at the same UTC time')).toBeVisible();
+    await calendar.getByRole('button', { name: 'Cancel' }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await calendar.scrollIntoViewIfNeeded();
+    await shot(page, `poker-night-lobby-${width}`);
+    await calendar.getByRole('link', { name: 'Friday PØker Night' }).click();
+    await expect(page.getByRole('link', { name: 'Back to lobby' })).toBeVisible();
+    await page.getByRole('button', { name: 'Release seat' }).click();
+    await expect(page.getByText('Your reservation was removed.')).toBeVisible();
+  });
+}

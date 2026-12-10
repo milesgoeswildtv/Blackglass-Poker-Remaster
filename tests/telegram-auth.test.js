@@ -35,7 +35,7 @@ test('Telegram auth route exchanges verified init data for the normal Full Tilt 
 
 test('a legacy provider session cannot use the Network host entitlement',async()=>{
  const {env,cookie}=await telegramSession();
- const request=new Request('http://127.0.0.1/api/tables',{method:'POST',headers:{cookie},body:'{}'});
+ const request=new Request('http://127.0.0.1/api/tournaments',{method:'POST',headers:{cookie},body:'{}'});
  const gated=await gatePokerRequest(request,env);
  assert.equal(gated.response.status,403);
 });

@@ -44,6 +44,7 @@ async function mockHomeApis(page, displayName = 'Miles QA') {
     if (path === '/api/hosted-games') {
       return route.fulfill({ json: { games: [{kind:'table',code:'NEW123',host:'QA Host',seated:2,capacity:9}] } });
     }
+    if (path === '/api/poker-nights') return route.fulfill({ json: { nights: [] } });
     unexpected.push(`${request.method()} ${path}`);
     return route.fulfill({
       status: 501,
@@ -71,7 +72,7 @@ async function openHome(page, displayName = 'Miles QA') {
   const unexpected = await mockHomeApis(page, displayName);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /CREATE GAME/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /CREATE A TABLE/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /QA Host/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Play bots/i })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -151,11 +152,17 @@ test('Practice CTA label meets WCAG AA contrast', async ({ page }) => {
   expect(contrast).toBeGreaterThanOrEqual(4.5);
 });
 
-test('hosted games provide a free direct route without a code form', async ({ page }) => {
+test('open games have a direct join link and friends can enter a table code', async ({ page }) => {
   await openHome(page);
-  await expect(page.getByRole('link', {name:/QA Host/})).toHaveAttribute('href','#/table/NEW123');
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  await shot(page,'home-hosted-games');
+  await expect(page.getByRole('link', { name: /QA Host/ })).toHaveAttribute('href', '#/table/NEW123');
+  const code = page.getByRole('textbox', { name: 'Friend’s table code' });
+  const join = page.getByRole('button', { name: 'Join table' });
+  await expect(join).toBeDisabled();
+  await code.fill('abc789');
+  await expect(code).toHaveValue('ABC789');
+  await shot(page, 'home-hosted-games');
+  await join.click();
+  await expect(page).toHaveURL(/#\/table\/ABC789$/);
 });
 
 test('focus-visible treatment is rendered by the real app', async ({ page }) => {
@@ -251,13 +258,16 @@ test('a signed-out direct room link preserves the return route in Network sign-i
     .toHaveAttribute('href','/api/auth/crashout/start?next=%23%2Ftable%2FNEW123');
 });
 
-test('a free account can enter practice or reach the account-bound host pass', async ({ page }) => {
+test('a free account can create a regular table, practice, or view the tournament license', async ({ page }) => {
   await mockHomeApis(page);
   await page.route('**/api/auth/me',route=>route.fulfill({json:{...accountFixture(),hostAccess:false}}));
   await page.goto('/');
-  await expect(page.getByRole('button',{name:'Create game'})).toHaveCount(0);
-  await expect(page.getByRole('link',{name:/Get permanent host access/}))
-    .toHaveAttribute('href','https://crashout-network.pages.dev/#shop/poker');
+  await page.getByRole('button', { name: 'Create a table' }).click();
+  const setup = page.getByRole('dialog', { name: 'Build the room.' });
+  await expect(setup.getByRole('button', { name: /QUICK TABLE/ })).toBeEnabled();
+  await expect(setup.getByRole('button', { name: /MULTI-TABLE TOURNAMENT/ })).toHaveCount(0);
+  await expect(setup.getByRole('link', { name: /Tournament host license/ })).toHaveAttribute('href','https://crashout-network.pages.dev/#shop/poker');
+  await setup.getByRole('button', { name: 'Close create game settings' }).click();
   await expect(page.getByRole('link',{name:/QA Host/})).toHaveAttribute('href','#/table/NEW123');
   await page.route('**/api/practice',route=>route.request().method()==='POST'
     ? route.fulfill({status:503,json:{error:'Practice fixture reached'}})
