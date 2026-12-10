@@ -280,8 +280,8 @@ test('a free account can create a regular table, practice, or view the tournamen
 test('PØker artwork is wired into entry and lobby and historical approved assets are still served', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHome(page);
-  const room = () => page.locator('.pokerHeroArt').evaluate(panel => getComputedStyle(panel).backgroundImage);
-  expect(await room()).toContain('/assets/poker-appearance/default.webp');
+  const room = () => page.locator('.coralRoomSign img').evaluate(async image => { await image.decode(); return image.currentSrc; });
+  expect(await room()).toMatch(/\/assets\/poker-coral\/lobby-wall(?:-small)?\.webp$/);
   await expect(page.getByRole('link',{name:/Play bots/})).toBeVisible();
   await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible();
 
@@ -289,7 +289,7 @@ test('PØker artwork is wired into entry and lobby and historical approved asset
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('link',{name:/Log in through CrashØut NetwØrk/i})).toBeVisible();
-  expect(await room()).toContain('/assets/poker-appearance/default.webp');
+  expect(await room()).toMatch(/\/assets\/poker-coral\/lobby-wall(?:-small)?\.webp$/);
   expect(entryUnexpected).toEqual([]);
 
   const assetPaths = [

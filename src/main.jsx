@@ -11,6 +11,7 @@ import'./telegram.css';
 import'./black-glass.css';
 import './poker-theme.css';
 import './playing-card.css';
+import './coral-room.css';
 import { AppearanceProvider } from './Appearance.jsx';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';

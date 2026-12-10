@@ -85,6 +85,13 @@ async function openHome(page, { displayName = 'Miles QA', url = '/' } = {}) {
   const observed = await mockApis(page, displayName);
   await page.goto(url);
   await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
+  const profile = page.getByRole('button', { name: 'Open player profile' });
+  await expect(profile.locator('.homeIdentityAvatar')).toBeVisible();
+  const ticketBox = await profile.boundingBox();
+  const avatarBox = await profile.locator('.homeIdentityAvatar').boundingBox();
+  expect(avatarBox.x).toBeGreaterThanOrEqual(ticketBox.x);
+  expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(ticketBox.x + ticketBox.width);
+
   await page.evaluate(() => document.fonts.ready);
   return observed;
 }
@@ -223,7 +230,7 @@ test('focus-visible survives on converged internal controls', async ({ page }) =
     };
   });
   expect(focus.outlineStyle).not.toBe('none');
-  expect(focus.outlineColor).toBe('rgb(255, 155, 82)');
+  expect(focus.outlineColor).toBe('rgb(255, 133, 105)');
   expect(focus.outlineWidth).toBe('2px');
   expect(focus.outlineOffset).toBe('3px');
   await shot(page, 'internal-focus-visible');

@@ -96,7 +96,7 @@ html[data-poker-skin] .pokerHomeHeader .homeIdentityTicket{
  color:var(--p-fg)!important;background:var(--p-panel)!important;border:1px solid var(--p-border)!important;
  border-radius:var(--p-radius)!important;box-shadow:none!important;text-align:left
 }
-html[data-poker-skin] .pokerHomeHeader .homeIdentityAvatar{width:30px!important;height:30px!important;background:var(--p-raised)!important;border:0!important}
+html[data-poker-skin] .pokerHomeHeader .homeIdentityAvatar{position:relative!important;inset:auto!important;transform:none!important;flex:0 0 30px;width:30px!important;height:30px!important;background:var(--p-raised)!important;border:0!important}
 html[data-poker-skin] .pokerHomeHeader .homeIdentityCopy{min-width:0;max-width:130px}
 .pokerHomeHeader .homeIdentityCopy strong,.pokerHomeHeader .homeIdentityCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html[data-poker-skin] .pokerHomeHeader .homeIdentityCopy small{color:var(--p-muted)}

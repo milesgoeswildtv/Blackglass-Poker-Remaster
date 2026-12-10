@@ -1,8 +1,9 @@
 import React from 'react';
 import { Card } from './PlayingCard.jsx';
+import { CoralRailLights } from './CoralRoom.jsx';
 import { ClubMark } from './TableDrawers.jsx';
 import { ChipStack } from './ChipStack.jsx';
-import { AppearanceButton } from './Appearance.jsx';
+import { AppearanceButton, useAppearance } from './Appearance.jsx';
 import { StationDock } from './audio/AudioControls.jsx';
 import { Wordmark } from './PokerPreview.jsx';
 import { useTableMotion } from './useTableMotion.js';
@@ -139,8 +140,13 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
     : state.pot || 0;
   const latestAction = state.actionLog?.at(-1);
   const motionLayer = useTableMotion(state);
-  return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length} data-street={state.street} aria-label="Poker table">
-    <div className="pokerTableRail" aria-hidden="true"><div className="pokerTableFelt"><span/></div></div>
+  const appearance = useAppearance();
+  return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length}
+    data-street={state.street} data-hero-turn={me?.turn && state.started && !state.paused ? 'true' : undefined} aria-label="Poker table">
+    <div className="pokerTableRail" aria-hidden="true">
+      <div className="pokerTableFelt"><span/></div>
+      {appearance?.selected.id === 'default' && <CoralRailLights/>}
+    </div>
     <span className="bgDeck" aria-hidden="true"/><span className="bgMuck" aria-hidden="true"/>
     {!state.started && !finished && entries.length === 0 && SLOT_PRESETS[me ? 8 : 9].map(([x, y]) =>
       <span className="bgEmptySeat" key={`${x}-${y}`} title="Open seat"

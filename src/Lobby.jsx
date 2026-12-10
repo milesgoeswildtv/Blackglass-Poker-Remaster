@@ -1,5 +1,6 @@
 import { PokerCopy, PokerName } from './PokerName.jsx';
 import PokerNights from './PokerNights.jsx';
+import { CoralRoomSign } from './CoralRoom.jsx';
 import React,{useEffect,useState}from'react';
 import'./home.css';
 import'./home-internal-surfaces.css';
@@ -20,6 +21,7 @@ function Stat({label,value}){return <div className="profileStat"><b>{Number(valu
 
 export default function Lobby(){
  const { selected } = useAppearance();
+ const coralRoom = selected.id === 'default';
  const[account,setAccount]=useState(null),[authLoading,setAuthLoading]=useState(true),[authError,setAuthError]=useState(''),[chips,setChips]=useState(2500),[blindMins,setBlindMins]=useState(10),[customChips,setCustomChips]=useState(''),[customBlind,setCustomBlind]=useState(''),[msg,setMsg]=useState(''),[busy,setBusy]=useState(''),[panel,setPanel]=useState(''),[profileOpen,setProfileOpen]=useState(false),[engineOpen,setEngineOpen]=useState(false),[notificationBusy,setNotificationBusy]=useState(''),[mttBreaks,setMttBreaks]=useState(true),[mttBreakEvery,setMttBreakEvery]=useState('55'),[mttBreakDuration,setMttBreakDuration]=useState('5'),[mttBigBlindAnte,setMttBigBlindAnte]=useState(false),identity=accountIdentity(account);
  const [listed,setListed]=useState(false);
  const effectiveChips=customChips?Math.max(100,Number(customChips)):chips,effectiveBlind=customBlind?Math.max(1,Number(customBlind)):blindMins,name=identity?.displayName||identity?.username||'';
@@ -52,23 +54,34 @@ export default function Lobby(){
    </nav>
   </header>
   <section className="pokerHomeHero">
+   {coralRoom&&<CoralRoomSign/>}
    <div className="pokerHeroIntro">
     <div className="pokerEyebrow"><span/>NO-LIMIT HOLD’EM</div>
-    <h1>{account?'Pull up a chair.':<>Your table.<br/><em>Your mood.</em></>}</h1>
+    <h1>{account?(coralRoom?<>Pull up<br/> a chair.</>:'Pull up a chair.'):<>Your table.<br/><em>Your mood.</em></>}</h1>
     <p>{account?'Practice a hand, find an open game, or bring your people to the table.':'Play-chip poker with friends. Practice against bots, create a free table, or join a game.'}</p>
-    <AccessHome account={account} authLoading={authLoading} authError={authError} onCreate={()=>setPanel('create')}/>
+    <AccessHome account={account} authLoading={authLoading} authError={authError} onCreate={()=>setPanel('create')} tableFirst={coralRoom}/>
    </div>
-   <div className="pokerHeroArt"><div className="pokerPreviewLabel"><span>TABLE PREVIEW</span><strong>{selected.name}</strong></div>
+   {!coralRoom&&<div className="pokerHeroArt"><div className="pokerPreviewLabel"><span>TABLE PREVIEW</span><strong>{selected.name}</strong></div>
     <TablePreview/><div className="pokerPreviewFoot"><Wordmark/><span>Eight-seat layout</span></div>
-   </div>
+   </div>}
   </section>
   {account&&<><HostedGames/><PokerNights/></>}
-  <SkinGallery/>
+  {!coralRoom&&<SkinGallery/>}
   {!account&&<section className="pokerPlayPaths" aria-label="Ways to play">
    <article><span>♣</span><div><h2>Practice with bots</h2><p>Play on your own, for free.</p></div></article>
    <article><span>↗</span><div><h2>Join a hosted game</h2><p>Take an open seat for free.</p></div></article>
    <article><span>♢</span><div><h2>Create a free table</h2><p>Share a room with friends. Tournament hosting is available in the Network Store.</p></div></article>
   </section>}
+  {coralRoom&&<>
+   <section className="coralTablePreview" aria-labelledby="coral-table-preview-heading">
+    <div className="pokerSectionHeading">
+     <h2 id="coral-table-preview-heading">Eight seats at the table.</h2>
+     <p>Play-chip Hold’em with room for your whole crew.</p>
+    </div>
+    <div className="coralPreviewTable"><TablePreview/></div>
+   </section>
+   <SkinGallery/>
+  </>}
   {account&&panel==='create'&&<div className="homeCreateShade" onMouseDown={e=>{if(e.target===e.currentTarget)setPanel('')}}><section className="homeCreateModal" role="dialog" aria-modal="true" aria-labelledby="create-game-title"><button type="button" className="homeCreateClose" data-poker-ui-sound="cancel" onClick={()=>setPanel('')} aria-label="Close create game settings">× CLOSE</button><div className="homeCreateTitle"><span>CREATE GAME</span><h2 id="create-game-title">Build the room.</h2></div><div className="homeCreateStackPresets" aria-label="Starting stack presets">{CHIP_PRESETS.map(v=><button type="button" key={v} className={!customChips&&chips===v?'active':''} onClick={()=>{setChips(v);setCustomChips('')}}><small>STACK</small><b>{v.toLocaleString()}</b></button>)}</div><label className="homeCreateCustomStack"><span>STARTING STACK</span><input value={customChips} onChange={e=>setCustomChips(e.target.value.replace(/\D/g,''))} placeholder="CUSTOM STACK" inputMode="numeric"/></label><div className="homeCreateBlindPresets" aria-label="Blind timer presets">{BLIND_PRESETS.map(v=><button type="button" key={v} className={!customBlind&&blindMins===v?'active':''} onClick={()=>{setBlindMins(v);setCustomBlind('')}}><small>BLINDS</small><b>{v}m</b></button>)}</div><label className="homeCreateCustomBlind"><span>BLIND TIMER</span><input value={customBlind} onChange={e=>setCustomBlind(e.target.value.replace(/\D/g,''))} placeholder="CUSTOM MINUTES" inputMode="numeric"/></label><label className="tableListingChoice"><input type="checkbox" checked={listed} onChange={e=>setListed(e.target.checked)}/>List this table in the lobby</label><button type="button" className="homeCreatePrimary homeCreateQuick" data-poker-ui-sound="confirm" disabled={!!busy} onClick={createTable}><b>{busy==='table'?'BUILDING TABLE…':'QUICK TABLE'}</b><span>Free · 2–9 players · one table</span></button>{canHost?<><div className="homeCreateAnteCopy"><span>BIG BLIND ANTE</span><b>{mttBigBlindAnte?'BBA enabled':'No ante'}</b><small>{mttBigBlindAnte?'Big blind posts an extra ante equal to the BB before posting the blind.':'Traditional blinds only.'}</small></div><button type="button" className={`homeCreateToggle homeCreateAnteToggle ${mttBigBlindAnte?'on':''}`} onClick={()=>setMttBigBlindAnte(v=>!v)}>{mttBigBlindAnte?'ON':'OFF'}</button><div className="homeCreateBreakCopy"><span>MTT BREAKS</span><b>{mttBreaks?'Scheduled breaks enabled':'Scheduled breaks off'}</b><small>{mttBreaks?`${mttBreakDuration||5}m break every ${mttBreakEvery||55}m • starts after current hands finish`:'Tournament runs continuously unless the host pauses it.'}</small></div><button type="button" className={`homeCreateToggle homeCreateBreakToggle ${mttBreaks?'on':''}`} onClick={()=>setMttBreaks(v=>!v)}>{mttBreaks?'ON':'OFF'}</button>{mttBreaks&&<><label className="homeCreateBreakField homeCreateBreakEvery"><span>EVERY</span><input value={mttBreakEvery} onChange={e=>setMttBreakEvery(e.target.value.replace(/\D/g,'').slice(0,3))} inputMode="numeric"/><i>MIN</i></label><label className="homeCreateBreakField homeCreateBreakFor"><span>FOR</span><input value={mttBreakDuration} onChange={e=>setMttBreakDuration(e.target.value.replace(/\D/g,'').slice(0,2))} inputMode="numeric"/><i>MIN</i></label></>}<button type="button" className="homeCreatePrimary homeCreateTournament" data-poker-ui-sound="confirm" disabled={!!busy} onClick={createTournament}><b>{busy==='mtt'?'OPENING REGISTRATION…':'MULTI-TABLE TOURNAMENT'}</b><span>2–50 players • automatic 8-max tables</span></button></>:<a className="homeCreatePrimary homeCreateTournament hostingStoreLink" href={NETWORK_HOST_STORE}><b>Tournament host license · $25</b><span>{account.hostAccess===null?'Could not verify your access. View the Network Store.':'One-time purchase in the CrashØut NetwØrk Store'}</span></a>}{msg&&<p role="status"><PokerCopy>{msg}</PokerCopy></p>}</section></div>}
   <section className="homeUtilityEntry"><button type="button" onClick={()=>setEngineOpen(true)}><span>ENGINE + FAIRNESS</span><small>Architecture, fairness and published mass-simulation audit</small><em>OPEN REPORT →</em></button></section>
   <footer className="homeFooter">
