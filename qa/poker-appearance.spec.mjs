@@ -142,6 +142,16 @@ for (const skin of skins) {
       }
       await openHand(page);
       await expectCoralBrand(page.locator('.pokerWordmark'));
+      const railLights = page.locator('.coralRailLights');
+      if (skin === 'Default') {
+        await expect(railLights).toBeVisible();
+        await expect(page.locator('.pokerTableRail')).toHaveCSS('background-image', /poker-coral\/rail\.webp/);
+        await expect(page.locator('.pokerTableFelt')).toHaveCSS('background-image', /poker-coral\/felt\.webp/);
+        expect(await page.locator('.gameplayV3Page').evaluate(page => getComputedStyle(page, '::before').backgroundImage))
+          .toContain('/assets/poker-coral/table-room.webp');
+      } else {
+        await expect(railLights).toHaveCount(0);
+      }
       await screenshot(page, `table-${skin.toLowerCase()}-${label}`);
       await assertActiveHand(page);
     });
@@ -159,9 +169,40 @@ for (const skin of skins) {
     expect(baseColor).not.toBe('rgb(255, 133, 105)');
     await expectCoralBrand(page);
     await expect(page.getByRole('region', { name: 'Upcoming PØker Nights' })).toBeVisible();
+    const roomSign = page.locator('.coralRoomSign img');
+    if (skin === 'Default') {
+      const signWidth = await roomSign.evaluate(async image => { await image.decode(); return image.naturalWidth; });
+      expect(signWidth).toBeGreaterThanOrEqual(480);
+      await expect(page.getByRole('heading', { name: 'Eight seats at the table.' })).toBeVisible();
+    } else {
+      await expect(roomSign).toHaveCount(0);
+    }
     await screenshot(page, `lobby-${skin.toLowerCase()}`, true);
   });
 }
+
+test('Default lobby lighting respects device and player motion preferences', async ({ page }) => {
+  await page.setViewportSize(portrait);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await installFixture(page);
+  await page.goto('/');
+  const light = page.locator('.coralSignLight');
+  const resin = page.locator('.coralResinGlint');
+  await expect(light).toHaveCSS('animation-name', 'coral-sign-spill');
+  await expect(resin).toHaveCSS('animation-name', 'coral-resin-glint');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(light).toHaveCSS('animation-name', 'none');
+  await expect(resin).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Appearance' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Appearance' });
+  await dialog.getByLabel('Motion').selectOption('reduced');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(light).toHaveCSS('animation-name', 'none');
+  await expect(resin).toHaveCSS('animation-name', 'none');
+  await openHand(page);
+  await expect(page.locator('.coralRailNear')).toHaveCSS('animation-name', 'none');
+});
 
 test('appearance is local and keeps the hand, seats, wager and socket', async ({ browser }) => {
   const first = await browser.newPage({ viewport: portrait });
