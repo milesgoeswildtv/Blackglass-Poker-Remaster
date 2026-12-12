@@ -122,8 +122,8 @@ export function PokerAudioProvider({ children }) {
     interfaceCue('cancel');
   }
 
-  const audio = useMemo(() => ({ prefs, update, station, open, interfaceCue, tableCue }), [
-    prefs, update, station, open, interfaceCue, tableCue
+  const audio = useMemo(() => ({ prefs, update, station, open, interfaceCue, tableCue, setAtmosphere: effects.setAtmosphere }), [
+    prefs, update, station, open, interfaceCue, tableCue, effects
   ]);
 
   return <AudioContext.Provider value={audio}>

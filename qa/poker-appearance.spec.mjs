@@ -161,22 +161,17 @@ for (const skin of skins) {
     await installFixture(page, { skin });
     await page.goto('/');
     await expect(page.getByRole('heading', {name:'Pull up a chair.'})).toBeVisible();
-    await expect(page.getByText('Nova', {exact:true})).toBeVisible();
+    await expect(page.getByText(reviewAccount.identity.displayName, {exact:true})).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-poker-skin', skin.toLowerCase());
     const logo = page.getByRole('link', { name: 'PØker home' });
     await expect(logo).toHaveText('PØker');
     const baseColor = await logo.locator('.pokerWordmark').evaluate(mark => getComputedStyle(mark).color);
     expect(baseColor).not.toBe('rgb(255, 133, 105)');
     await expectCoralBrand(page);
-    await expect(page.getByRole('region', { name: 'Upcoming PØker Nights' })).toBeVisible();
-    const roomSign = page.locator('.coralRoomSign img');
-    if (skin === 'Default') {
-      const signWidth = await roomSign.evaluate(async image => { await image.decode(); return image.naturalWidth; });
-      expect(signWidth).toBeGreaterThanOrEqual(480);
-      await expect(page.getByRole('heading', { name: 'Eight seats at the table.' })).toBeVisible();
-    } else {
-      await expect(roomSign).toHaveCount(0);
-    }
+    const scene = page.locator('.cinemaFrame img');
+    const width = await scene.evaluate(async image => { await image.decode(); return image.naturalWidth; });
+    expect(width).toBeGreaterThanOrEqual(480);
+    await expect(page.getByRole('heading', { name: 'Eight seats at the table.' })).toBeVisible();
     await screenshot(page, `lobby-${skin.toLowerCase()}`, true);
   });
 }
@@ -186,20 +181,16 @@ test('Default lobby lighting respects device and player motion preferences', asy
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await installFixture(page);
   await page.goto('/');
-  const light = page.locator('.coralSignLight');
-  const resin = page.locator('.coralResinGlint');
-  await expect(light).toHaveCSS('animation-name', 'coral-sign-spill');
-  await expect(resin).toHaveCSS('animation-name', 'coral-resin-glint');
+  const stage = page.locator('.cinemaStage');
+  await expect(stage).not.toHaveAttribute('data-still', 'true');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(light).toHaveCSS('animation-name', 'none');
-  await expect(resin).toHaveCSS('animation-name', 'none');
+  await expect(stage).toHaveAttribute('data-still', 'true');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Appearance' }).click();
   const dialog = page.getByRole('dialog', { name: 'Appearance' });
   await dialog.getByLabel('Motion').selectOption('reduced');
   await dialog.getByRole('button', { name: 'Apply' }).click();
-  await expect(light).toHaveCSS('animation-name', 'none');
-  await expect(resin).toHaveCSS('animation-name', 'none');
+  await expect(stage).toHaveAttribute('data-still', 'true');
   await openHand(page);
   await expect(page.locator('.coralRailNear')).toHaveCSS('animation-name', 'none');
 });

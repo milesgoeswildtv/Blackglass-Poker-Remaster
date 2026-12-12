@@ -40,7 +40,7 @@ function RouteAccountGate({ children }) {
   return()=>controller.abort();
  },[]);
  if(status==='ready')return children;
- return <main className="tablePage"><a className="ghost top" href="#/">← Lobby</a>
+ return <main className="tablePage clubEntry"><a className="ghost top" href="#/">← Lobby</a>
   <section className="inviteJoin productionInvite pokerEntryCard">
    <Wordmark/>
    <h2>{status==='loading'?'Checking your Network session…':status==='error'?'Account unavailable':'Sign in to take a seat'}</h2>
@@ -63,7 +63,7 @@ function Practice({onExit}){
   return()=>controller.abort();
  },[]);
  if(token)return <Table code="Practice" kind="practice" fixedToken={token} onExit={onExit}/>;
- return <main className="tablePage"><button className="ghost top" onClick={onExit}>← Lobby</button><div className="loading"><PokerCopy>{error||'Setting up your practice table…'}</PokerCopy></div></main>;
+ return <main className="tablePage clubEntry"><button className="ghost top" onClick={onExit}>← Lobby</button><div className="loading"><PokerCopy>{error||'Setting up your practice table…'}</PokerCopy></div></main>;
 }
 
 export default function App(){if(new URLSearchParams(location.search).get('afterdarkPreview')==='1')return <AfterdarkPreview/>;return <LiveApp/>}
@@ -82,7 +82,7 @@ function LiveApp(){
   :<TournamentRoute code={code} onExit={exit} renderTable={({token,session})=><Table code={code}
    onExit={exit} kind="tournament" fixedToken={token} tournamentSession={session}/>}/>}</RouteAccountGate>;
 }
-function Table({code,onExit,kind='table',fixedToken='',tournamentSession=null}){const params=new URLSearchParams(location.hash.split('?')[1]||''),queryToken=kind==='practice'?'':params.get('token')||'',savedToken=kind==='tournament'?tournamentSessionToken(code):sessionToken(code),[token,setToken]=useState(fixedToken||queryToken||savedToken),recoveryAttempted=useRef(false);const{state,snapshotKind,error:err,setError:setErr,realtime,action,throwables,throwThrowable,expired}=useTableConnection(code,token,kind),[raise,setRaise]=useState(null),[joining,setJoining]=useState(false),[watching,setWatching]=useState(false),[now,setNow]=useState(Date.now()),[copied,setCopied]=useState(false),[showRoom,setShowRoom]=useState(false),[actionPending,setActionPending]=useState(false),decisionLock=useRef(false),[showHistory,setShowHistory]=useState(false),[showChat,setShowChat]=useState(false),[unreadChat,setUnreadChat]=useState(0),[chatDraft,setChatDraft]=useState(''),[preAction,setPreAction]=useState(null),[replayHand,setReplayHand]=useState(null),[ownerTools,setOwnerTools]=useState(false),[ownerToolsConfigured,setOwnerToolsConfigured]=useState(false),[testBotToolsEnabled,setTestBotToolsEnabled]=useState(true),[throwTarget,setThrowTarget]=useState(''),identityApplied=useRef(''),preActionFiring=useRef(false),chatSeen=useRef(new Set()),chatSeeded=useRef(false);
+function Table({code,onExit,kind='table',fixedToken='',tournamentSession=null}){const params=new URLSearchParams(location.hash.split('?')[1]||''),queryToken=kind==='practice'?'':params.get('token')||'',savedToken=kind==='tournament'?tournamentSessionToken(code):sessionToken(code),[token,setToken]=useState(fixedToken||queryToken||savedToken),recoveryAttempted=useRef(false);const{state,snapshotKind,error:err,setError:setErr,realtime,action,throwables,throwThrowable,expired}=useTableConnection(code,token,kind),[raise,setRaise]=useState(null),[joining,setJoining]=useState(false),[watching,setWatching]=useState(false),inviteLock=useRef(false),[now,setNow]=useState(Date.now()),[copied,setCopied]=useState(false),[showRoom,setShowRoom]=useState(false),[actionPending,setActionPending]=useState(false),decisionLock=useRef(false),[showHistory,setShowHistory]=useState(false),[showChat,setShowChat]=useState(false),[unreadChat,setUnreadChat]=useState(0),[chatDraft,setChatDraft]=useState(''),[preAction,setPreAction]=useState(null),[replayHand,setReplayHand]=useState(null),[ownerTools,setOwnerTools]=useState(false),[ownerToolsConfigured,setOwnerToolsConfigured]=useState(false),[testBotToolsEnabled,setTestBotToolsEnabled]=useState(true),[throwTarget,setThrowTarget]=useState(''),identityApplied=useRef(''),preActionFiring=useRef(false),chatSeen=useRef(new Set()),chatSeeded=useRef(false);
 useEffect(()=>{recoveryAttempted.current=false;setToken(fixedToken||queryToken||savedToken||'')},[code]);useEffect(()=>{if(!queryToken)return;if(kind==='tournament')rememberTournamentSession(code,queryToken);else rememberRouteSession(code,queryToken);setToken(queryToken)},[code,queryToken,kind]);useEffect(()=>{if(fixedToken)setToken(fixedToken)},[fixedToken]);useEffect(()=>{if(kind!=='table'||token||recoveryAttempted.current)return;recoveryAttempted.current=true;let live=true;(async()=>{try{const r=await fetch(`/api/tables/${code}/recover`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),j=await r.json().catch(()=>({}));if(r.ok&&j.token&&live){rememberPlayerSession(code,j.token);setToken(j.token);setErr('')}}catch{}})();return()=>{live=false}},[code,kind,token,setErr]);useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),200);return()=>clearInterval(id)},[]);
 useEffect(()=>{let live=true;fetch('/api/auth/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!live)return;setOwnerTools(!!j?.ownerTools);setOwnerToolsConfigured(!!j?.ownerToolsConfigured);setTestBotToolsEnabled(j?.testBotToolsEnabled!==false)}).catch(()=>{if(live){setOwnerTools(false);setOwnerToolsConfigured(false);setTestBotToolsEnabled(false)}});return()=>{live=false}},[]);
 useEffect(()=>{if(kind==='tournament'||!state?.postgameEndsAt)return;const delay=Math.max(0,Number(state.postgameEndsAt)-Date.now())+150,id=setTimeout(()=>{clearTableSession(code);onExit()},delay);return()=>clearTimeout(id)},[code,kind,state?.postgameEndsAt,onExit]);
@@ -95,8 +95,24 @@ function toggleChat(){setShowChat(open=>{const next=!open;if(next)setUnreadChat(
 useEffect(()=>{if(!preAction)return;if(!state||!me||isSpectator||Number(preAction.handNumber)!==Number(state.handNumber||0)){setPreAction(null);return}const resolved=resolvePreAction(preAction.kind,state,me);if(resolved.status==='cancel'){setPreAction(null);return}if(resolved.status!=='action'||preActionFiring.current)return;preActionFiring.current=true;setPreAction(null);submitDecision(resolved.action).finally(()=>{preActionFiring.current=false})},[preAction,state,me,isSpectator,action]);
 function queuePreAction(kind){const next=normalizePreAction(kind);if(!next||!state||!me||isSpectator)return;setPreAction(current=>current?.kind===next&&Number(current.handNumber)===Number(state.handNumber||0)?null:{kind:next,handNumber:Number(state.handNumber||0)})}
 useEffect(()=>{if(!me||isSpectator)return;const key=`${code}:${me.id}`;if(identityApplied.current===key)return;identityApplied.current=key;action('profile').then(ok=>{if(!ok)identityApplied.current=''})},[code,me?.id,isSpectator,action]);
-async function joinFromInvite(){setJoining(true);const r=await fetch(`/api/tables/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),j=await r.json();setJoining(false);if(!r.ok)return setErr(j.error||'Could not take a seat.');rememberPlayerSession(code,j.token);location.hash=`#/table/${code}?token=${j.token}`;location.reload()}
-async function spectateFromInvite(){setWatching(true);const r=await fetch(`/api/tables/${code}/spectate`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),j=await r.json();setWatching(false);if(!r.ok)return setErr(j.error||'Could not watch table.');rememberSpectatorSession(code,j.token);location.hash=`#/table/${code}?token=${j.token}`;location.reload()}
+async function enterFromInvite(spectator) {
+ if(inviteLock.current)return;
+ inviteLock.current=true;
+ const setPending=spectator?setWatching:setJoining;
+ const endpoint=spectator?'spectate':'join';
+ const message=spectator?'Could not watch table.':'Could not take a seat.';
+ setPending(true);
+ setErr('');
+ try{
+  const response=await fetch(`/api/tables/${code}/${endpoint}`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  const result=await response.json();
+  if(!response.ok||!result.token){setErr(result.error||message);return}
+  const remember=spectator?rememberSpectatorSession:rememberPlayerSession;
+  remember(code,result.token);
+  location.hash=`#/table/${code}?token=${result.token}`;
+  location.reload();
+ }catch{setErr(message)}finally{inviteLock.current=false;setPending(false)}
+}
 async function sendChat(){const message=chatDraft.trim();if(!message)return;const base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`,r=await fetch(`${base}/chat`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,message})}),j=await r.json();if(!r.ok)return setErr(j.error||'Could not send message.');setChatDraft('')}
 async function openReplay(hand){if(!hand?.handNumber)return;const base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;try{const r=await fetch(`${base}/action`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,type:'replay',handNumber:hand.handNumber})}),j=await r.json();if(!r.ok)return setErr(j.error||'Could not load that hand replay.');setReplayHand(j.hand);setErr('')}catch{setErr('Hand replay could not reach the table.')}}
 async function submitDecision(type,amount,targetId,extra){
@@ -113,7 +129,7 @@ function closePanels(){
 async function performAction(type,amount,targetId,extra){if(['fold','check','call','raise','allin','sitout','sitin','end'].includes(type))setPreAction(null);const decide=['fold','check','call','raise','allin'].includes(type);const ok=await (decide?submitDecision:action)(type,amount,targetId,extra);if(ok&&type==='raise')setRaise(null);return ok}
 async function tournamentControl(type){try{const r=await fetch(`/api/tournaments/${code}/${type}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}),j=await r.json();if(!r.ok)return setErr(j.error||`Could not ${type} tournament.`);setErr('')}catch{setErr('Tournament control could not reach the coordinator.')}}
 
-if(!state)return <main className="tablePage pokerEntryPage">
+if(!state)return <main className="tablePage pokerEntryPage clubEntry">
  <header className="pokerRouteHeader"><button type="button" className="pokerSecondary" onClick={onExit}>← Lobby</button><Wordmark/><AppearanceButton/></header>
  <section className="pokerEntryCard" aria-live="polite">
   <div className="pokerEyebrow">{kind==='practice'?'PRACTICE':`TABLE ${code}`}</div>
@@ -124,7 +140,7 @@ if(!state)return <main className="tablePage pokerEntryPage">
  </main>;
 if(kind==='tournament'&&!me)return <main className="tablePage"><button className="ghost top" onClick={onExit}>← Lobby</button><div className="loading">{state.tableMove?'Moving you to your new tournament table…':err||'Resolving your tournament seat…'}</div></main>;
 const shareLink=`${location.origin}${location.pathname}${kind==='tournament'?`#/tournament/${code}`:`#/table/${code}`}`;
-if(!me&&!isSpectator)return <main className="tablePage pokerEntryPage">
+if(!me&&!isSpectator)return <main className="tablePage pokerEntryPage clubEntry">
  <header className="pokerRouteHeader"><button type="button" className="pokerSecondary" onClick={onExit}>← Lobby</button><Wordmark/><AppearanceButton/></header>
  <section className="inviteJoin productionInvite pokerEntryCard">
   <div className="pokerEyebrow">NO-LIMIT HOLD’EM · TABLE {code}</div>
@@ -134,9 +150,9 @@ if(!me&&!isSpectator)return <main className="tablePage pokerEntryPage">
   <p className="pokerEntryOccupancy">{state.players.length} / {state.capacity||9} seats occupied</p>
   {err&&<p className="inlineError" role="alert"><PokerCopy>{err}</PokerCopy></p>}
   <div className="pokerEntryActions">
-   {state.street!=='finished'&&!state.started&&state.players.length<(state.capacity||9)&&<button type="button" className="pokerPrimary" disabled={joining||watching} onClick={joinFromInvite}>{joining?'Joining…':'Take a Seat'}</button>}
+   {state.street!=='finished'&&!state.started&&state.players.length<(state.capacity||9)&&<button type="button" className="pokerPrimary" disabled={joining||watching} onClick={()=>enterFromInvite(false)}>{joining?'Joining…':'Take a Seat'}</button>}
    {state.street==='finished' ? <button type="button" className="pokerSecondary" onClick={onExit}>Return to lobby</button>
-     : <button type="button" className="pokerSecondary" disabled={joining||watching} onClick={spectateFromInvite}>{watching?'Connecting…':'Watch as Spectator'}</button>}
+     : <button type="button" className="pokerSecondary" disabled={joining||watching} onClick={()=>enterFromInvite(true)}>{watching?'Connecting…':'Watch as Spectator'}</button>}
   </div>
  </section>
  </main>;
@@ -145,7 +161,7 @@ async function copyInvite(){await shareGameInvite(kind,code,shareLink);setCopied
 async function sendThrowable(throwableId){if(!throwTargetPlayer)return false;const ok=await throwThrowable(throwTargetPlayer.id,throwableId);if(ok)setThrowTarget('');return ok}
 const turnRatio=state.turnDeadline&&!state.paused?Math.min(1,Math.max(0,(state.turnDeadline-now)/((state.turnSeconds||30)*1000))):0;
 const pregame=!state.started&&!finished,ready=state.players.length>=2,displayCode=kind==='tournament'?`${code} • T${state.tournamentTableNumber||'?'}`:code;
-return <main className={`tablePage ${state.started||finished?'gameplayV3Page':'pregameTablePage'}`} data-panels={(showRoom || showHistory || showChat) ? 'open' : undefined}>
+return <main className={`tablePage cinemaTableEntry ${state.started||finished?'gameplayV3Page':'pregameTablePage'}`} data-panels={(showRoom || showHistory || showChat) ? 'open' : undefined}>
 <TableTopbar code={displayCode} state={state} onExit={onExit} showRoom={showRoom}
   onToggleRoom={()=>setShowRoom(open=>!open)} realtime={realtime} panelsOpen={showRoom||showHistory||showChat} onImmersion={closePanels}/>{finished&&postgameLeft!=null&&<div className="postgameCloseBar">TABLE CLOSES IN <b>{fmtTime(postgameLeft)}</b></div>}{isSpectator&&<div className="spectatorRibbon productionSpectator">◉ WATCHING AS {viewer.name.toUpperCase()} • READ ONLY</div>}{kind==='tournament'&&<div className={`mttFieldBar ${alive<=8?'finalTable':''}`}><span>{alive<=8?'FINAL TABLE':`${alive} LEFT`}</span><b>{stackRank>0?`STACK RANK #${stackRank}`:'GLOBAL FIELD'}</b><span>TABLE {state.tournamentTableNumber||'?'}</span></div>}{kind==='tournament'&&tournamentSession?.session?.host&&state.started&&<div className="mttHostBar"><small>TOURNAMENT DIRECTOR</small><button className="ghost" onClick={()=>tournamentControl(state.paused?'resume':'pause')}>{state.paused?'Resume All Tables':'Pause All Tables'}</button><button className="ghost mttEnd" onClick={()=>{if(window.confirm('End this tournament for every table? This cannot be resumed.'))tournamentControl('end')}}>End Tournament</button></div>}{pregame&&kind==='table'&&<section className="pregameRoom" aria-label="PØker staging room"><div className="pregameHeaderLeft"><span>TABLE STAGING</span><h2>{ready?'THE TABLE IS READY.':'WAITING FOR PLAYERS.'}</h2><p>{me?.host?(state.scheduledStartAt?`Scheduled start ${new Date(state.scheduledStartAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}. Wait for confirmed seats or the end of the 15-minute hold.`:ready?'Everyone seated? Start when you’re ready to deal.':'Send the code or invite link. You need at least two players to start.'):'You’re seated. The host will start when the room is ready.'}</p></div><div className="pregameHeaderRight"><div className="pregameCount"><b>{state.players.length}<small>/{state.capacity||9}</small></b><span>SEATED</span></div><div className="pregameInviteCluster">{me?.host&&<button className="pregameInviteButton" onClick={copyInvite}>{copied?'COPIED ✓':'SHARE LINK'}</button>}<strong className="pregameCode">{code}</strong></div></div><div className="pregameBlindBadge">{Number(state.smallBlind||0).toLocaleString()} / {Number(state.bigBlind||0).toLocaleString()} NLH</div></section>}<div className="pokerPlayZone"><PokerFelt state={state} finished={finished} pos={pos} turnLeft={turnLeft} turnRatio={turnRatio} me={me} onKick={id=>performAction('kick',0,id)} onThrowTarget={player=>setThrowTarget(player.id)} throwingEnabled={kind!=='practice'&&!!me&&!isSpectator&&!finished}/><ThrowableEffects events={throwables}/>{throwTargetPlayer&&!finished&&!isSpectator&&<ThrowablePicker target={throwTargetPlayer} onThrow={sendThrowable} onClose={()=>setThrowTarget('')}/>}<TableHUD state={state} me={me} isSpectator={isSpectator} strength={strength} turnLeft={turnLeft} turnRatio={turnRatio} position={pos[state.players.indexOf(me)]} actionPending={actionPending} raise={raise} setRaise={setRaise} showHistory={showHistory} setShowHistory={setShowHistory} showChat={showChat} chatEnabled={kind!=='practice'} unreadChat={unreadChat} onToggleChat={toggleChat} preAction={preAction?.kind||''} onPreAction={queuePreAction} showTestBot={!state.scheduledStartAt&&testBotToolsEnabled&&(ownerTools||(!ownerToolsConfigured&&!!me?.host))} onAction={performAction}/></div><TableDrawers state={state} code={displayCode} kind={kind} left={showRoom} right={showHistory} chat={showChat}
   closeLeft={()=>setShowRoom(false)} closeRight={()=>setShowHistory(false)} closeChat={()=>setShowChat(false)}

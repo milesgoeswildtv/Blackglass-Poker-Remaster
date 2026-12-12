@@ -73,7 +73,7 @@ async function openHome(page, displayName = 'Miles QA') {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Pull up a chair.' })).toBeVisible();
   await expect(page.getByRole('button', { name: /CREATE A TABLE/i })).toBeVisible();
-  await expect(page.getByRole('link', { name: /QA Host/ })).toBeVisible();
+
   await expect(page.getByRole('link', { name: /Play bots/i })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const mobile = (page.viewportSize()?.width || 1440) <= 760;
@@ -154,21 +154,25 @@ test('Practice CTA label meets WCAG AA contrast', async ({ page }) => {
 
 test('open games have a direct join link and friends can enter a table code', async ({ page }) => {
   await openHome(page);
+  await page.getByRole('button', { name: 'Browse tables' }).click();
   await expect(page.getByRole('link', { name: /QA Host/ })).toHaveAttribute('href', '#/table/NEW123');
-  const code = page.getByRole('textbox', { name: 'Friend’s table code' });
-  const join = page.getByRole('button', { name: 'Join table' });
-  await expect(join).toBeDisabled();
-  await code.fill('abc789');
-  await expect(code).toHaveValue('ABC789');
   await shot(page, 'home-hosted-games');
-  await join.click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Join table' }).click();
+  const code = page.getByRole('textbox', { name: 'Friend’s table code or invite' });
+  const submit = page.getByRole('button', { name: 'Open invitation' });
+  await code.fill('BAD');
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('six-character table code');
+  await code.fill('abc789');
+  await submit.click();
   await expect(page).toHaveURL(/#\/table\/ABC789$/);
 });
 
 test('focus-visible treatment is rendered by the real app', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await openHome(page);
-  const join = page.getByRole('link', { name: /QA Host/ });
+  const join = page.getByRole('button', { name: 'Browse tables' });
   await join.focus();
   await expect(join).toBeFocused();
   await shot(page, 'home-focus-visible');
@@ -264,11 +268,13 @@ test('a free account can create a regular table, practice, or view the tournamen
   await page.goto('/');
   await page.getByRole('button', { name: 'Create a table' }).click();
   const setup = page.getByRole('dialog', { name: 'Build the room.' });
-  await expect(setup.getByRole('button', { name: /QUICK TABLE/ })).toBeEnabled();
-  await expect(setup.getByRole('button', { name: /MULTI-TABLE TOURNAMENT/ })).toHaveCount(0);
+  await expect(setup.getByRole('button', { name: /Quick table/i })).toBeEnabled();
+  await expect(setup.getByRole('button', { name: /Open tournament registration/i })).toHaveCount(0);
   await expect(setup.getByRole('link', { name: /Tournament host license/ })).toHaveAttribute('href','https://crashout-network.pages.dev/#shop/poker');
-  await setup.getByRole('button', { name: 'Close create game settings' }).click();
+  await setup.getByRole('button', { name: 'Close panel' }).click();
+  await page.getByRole('button', { name: 'Browse tables' }).click();
   await expect(page.getByRole('link',{name:/QA Host/})).toHaveAttribute('href','#/table/NEW123');
+  await page.keyboard.press('Escape');
   await page.route('**/api/practice',route=>route.request().method()==='POST'
     ? route.fulfill({status:503,json:{error:'Practice fixture reached'}})
     : route.fallback());
@@ -280,16 +286,17 @@ test('a free account can create a regular table, practice, or view the tournamen
 test('PØker artwork is wired into entry and lobby and historical approved assets are still served', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHome(page);
-  const room = () => page.locator('.coralRoomSign img').evaluate(async image => { await image.decode(); return image.currentSrc; });
-  expect(await room()).toMatch(/\/assets\/poker-coral\/lobby-wall(?:-small)?\.webp$/);
+  const room = () => page.locator('.cinemaFrame img').evaluate(async image => { await image.decode(); return image.currentSrc; });
+  expect(await room()).toMatch(/\/cinematics\/.*\.webp$/);
   await expect(page.getByRole('link',{name:/Play bots/})).toBeVisible();
+  await page.getByRole('button', { name: 'Browse tables' }).click();
   await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible();
 
   const entryUnexpected = await mockEntryGateApis(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('link',{name:/Log in through CrashØut NetwØrk/i})).toBeVisible();
-  expect(await room()).toMatch(/\/assets\/poker-coral\/lobby-wall(?:-small)?\.webp$/);
+  expect(await room()).toMatch(/\/cinematics\/.*-m\.webp$/);
   expect(entryUnexpected).toEqual([]);
 
   const assetPaths = [

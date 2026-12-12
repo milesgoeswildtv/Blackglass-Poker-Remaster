@@ -6,6 +6,10 @@ import { code, token, reviewAccount, reviewGames, reviewNights, reviewState } fr
 
 const port = Number(process.env.POKER_REVIEW_PORT || 3000);
 const attachments = process.env.POKER_REVIEW_ATTACHMENTS_DIR;
+const cinemaScreens = [
+  'intro', 'home-desktop', 'home-mobile', 'home-small-phone', 'home-landscape', 'lobby-desktop', 'lobby-mobile',
+  'browse-desktop', 'browse-mobile', 'settings-desktop', 'settings-mobile', 'entry-desktop', 'entry-mobile', 'scene-inventory'
+];
 const attachedFiles = new Set([
   'poker-default-concept.png', 'poker-orange-neon-lobby.png',
   'poker-coral-lobby-desktop.png', 'poker-coral-lobby-mobile.png',
@@ -13,16 +17,22 @@ const attachedFiles = new Set([
 ]);
 const modes = new Set(['lobby', 'room', 'hand', 'showdown', 'profile', 'reconnecting']);
 const designIndex = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PØker design review</title><link rel="icon" href="/poker-mark.svg"><style>
-*{box-sizing:border-box}body{margin:0;background:#09151e;color:#f7f2e6;font:16px system-ui}main{max-width:660px;margin:9vh auto;padding:24px}
-h1{font-size:3rem;letter-spacing:-.07em;margin:0}p{line-height:1.5;color:#b3c7ca}nav{display:grid;gap:8px}
-a{color:#ffb177;background:#122630;border:1px solid #32505b;border-radius:12px;padding:13px;text-decoration:none}a:focus-visible{outline:2px solid #ff9b52}
-</style><main><h1>PØker design review</h1><p>The signed-in links use an isolated display fixture. They never connect to production or submit wagers or purchases. Open Appearance to try all six skins on the same hand.</p><nav>
-<a href="/">Default homepage</a><a href="/?review=lobby">Default signed-in lobby</a>
+<title>PØker cinematic review</title><link rel="icon" href="/poker-mark.svg"><link rel="stylesheet" href="/poker-brand.css"><style>
+*{box-sizing:border-box}
+body{margin:0;background:#08090a;color:#f1ece3;font:16px/1.45 system-ui}
+main{max-width:760px;margin:8vh auto;padding:24px}
+h1{font-size:clamp(2.4rem,8vw,4rem);letter-spacing:-.06em;line-height:1;margin:0}p{color:#c1b9b1}
+nav,ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;padding:0;list-style:none}
+a{display:block;color:#f5ba9e;background:#171819;border:1px solid #393a3b;border-radius:2px;padding:12px;text-decoration:none}
+a:focus-visible{outline:2px solid #ff9b77}
+</style><main><h1>P<span class="pokerBrandGlyph">Ø</span>ker design review</h1>
+<p>Open the public entrance to see the cinematic introduction. Signed-in review links use isolated account and table fixtures.</p>
+<nav aria-label="Interactive review">
+<a href="/">Public entrance</a><a href="/?review=lobby">Signed-in lobby, directory, and Settings</a>
 <a href="/?review=room#/table/${code}">Room entry</a>
-<a href="/?review=hand#/table/${code}?token=${token}">Default eight-seat river</a>
+<a href="/?review=hand#/table/${code}?token=${token}">Eight-seat river</a>
 <a href="/?review=showdown#/table/${code}?token=${token}">Split-pot showdown</a>
-</nav></main>`;
+</nav><h2>Screenshots</h2><ul>${cinemaScreens.map(file => `<li><a href="/review/evidence/${file}.jpg">${file.replaceAll('-', ' ')}</a></li>`).join('')}</ul></main>`;
 
 function requestMode(req) {
   try {
@@ -54,6 +64,19 @@ const server = await preview({
               return createReadStream(file).pipe(res);
             }
           } catch { /* Fall through when archived review files are unavailable. */ }
+        }
+        const screen = url.pathname.match(/^\/review\/evidence\/([a-z-]+)\.jpg$/)?.[1];
+        if (screen && cinemaScreens.includes(screen) && ['GET', 'HEAD'].includes(req.method)) {
+          const file = join('docs/screenshots/poker-cinema', screen + '.jpg');
+          try {
+            const stat = statSync(file);
+            res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': stat.size });
+            if (req.method === 'HEAD') return res.end();
+            return createReadStream(file).pipe(res);
+          } catch {
+            res.writeHead(404);
+            return res.end('Screenshot unavailable.');
+          }
         }
         const json = (status, body) => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });

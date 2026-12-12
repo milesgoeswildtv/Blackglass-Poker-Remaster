@@ -3,7 +3,9 @@ import { styles } from './sound-library.js';
 export const audioPreferenceKey = 'poker.audio.v1';
 export const audioDefaults = Object.freeze({
   masterVolume: .78, masterMuted: false, gameEnabled: true, sfxMuted: false,
-  gameVolume: .64, interfaceVolume: .30, style: 'default', ducking: false
+  gameVolume: .64, interfaceVolume: .30, style: 'default', ducking: false,
+  ambienceEnabled: true, ambienceVolume: .32, loungeEnabled: false, loungeVolume: .25,
+  cardsVolume: 1, chipsVolume: 1, alertsVolume: 1
 });
 
 function volume(value, fallback) {
@@ -19,7 +21,14 @@ export function normalizeAudio(saved = {}) {
     gameVolume: volume(saved?.gameVolume, audioDefaults.gameVolume),
     interfaceVolume: volume(saved?.interfaceVolume, audioDefaults.interfaceVolume),
     style: Object.hasOwn(styles, saved?.style) ? saved.style : audioDefaults.style,
-    ducking: saved?.ducking === true
+    ducking: saved?.ducking === true,
+    ambienceEnabled: saved?.ambienceEnabled !== false,
+    ambienceVolume: volume(saved?.ambienceVolume, audioDefaults.ambienceVolume),
+    loungeEnabled: saved?.loungeEnabled === true,
+    loungeVolume: volume(saved?.loungeVolume, audioDefaults.loungeVolume),
+    cardsVolume: volume(saved?.cardsVolume, audioDefaults.cardsVolume),
+    chipsVolume: volume(saved?.chipsVolume, audioDefaults.chipsVolume),
+    alertsVolume: volume(saved?.alertsVolume, audioDefaults.alertsVolume)
   };
 }
 
