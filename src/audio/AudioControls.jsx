@@ -160,6 +160,17 @@ export function AudioSettings({ openStation }) {
       </div>
       <Toggle checked={prefs.ducking} onChange={ducking => update({ ducking })}>Lower station volume briefly for my turn alerts</Toggle>
     </fieldset>
+    <fieldset><legend>Club atmosphere</legend>
+      <Toggle checked={prefs.ambienceEnabled} onChange={ambienceEnabled => update({ ambienceEnabled })}>Private room ambience</Toggle>
+      <Volume label="Room ambience volume" value={prefs.ambienceVolume} onChange={ambienceVolume => update({ ambienceVolume })}/>
+      <Toggle checked={prefs.loungeEnabled} onChange={loungeEnabled => update({ loungeEnabled })}>Lounge music</Toggle>
+      <Volume label="Lounge music volume" value={prefs.loungeVolume} onChange={loungeVolume => update({ loungeVolume })}/>
+    </fieldset>
+    <fieldset><legend>Table sound balance</legend>
+      <Volume label="Card sounds" value={prefs.cardsVolume} onChange={cardsVolume => update({ cardsVolume })}/>
+      <Volume label="Chip sounds" value={prefs.chipsVolume} onChange={chipsVolume => update({ chipsVolume })}/>
+      <Volume label="Turn and timer alerts" value={prefs.alertsVolume} onChange={alertsVolume => update({ alertsVolume })}/>
+    </fieldset>
     <fieldset><legend>{STATION_NAME}</legend>
       <StationBasic station={station} state={state}/>
       <div className="stationTransport">

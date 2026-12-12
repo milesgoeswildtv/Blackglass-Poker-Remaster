@@ -107,6 +107,7 @@ test.beforeEach(async () => {
 
 test('hosted room uses the existing seat action without claiming an invite', async ({page})=>{
   const observed=await openHome(page);
+  await page.getByRole('button',{name:'Browse tables'}).click();
   await page.getByRole('link',{name:/QA Host/}).click();
   await page.getByRole('button',{name:'Take a Seat',exact:true}).click();
   await expect(page.getByText('QA stop after join wiring check')).toBeVisible();
@@ -121,25 +122,27 @@ test('Create retains presets, custom fields, toggles and both create action payl
 
   const dialog = page.getByRole('dialog', { name: /Build the room/i });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: /STACK 2,500/i })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: /BLINDS 10m/i })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^2,500$/ })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^10m$/ })).toBeVisible();
 
   const inputs = dialog.locator('input');
   await inputs.nth(0).fill('7777');
   await inputs.nth(1).fill('12');
 
-  await dialog.getByRole('button', { name: /ON|OFF/ }).first().click();
-  const breakToggle = dialog.locator('.homeCreateBreakToggle');
-  await breakToggle.click();
-  await expect(dialog.locator('.homeCreateBreakEvery')).toHaveCount(0);
-  await breakToggle.click();
-  await expect(dialog.locator('.homeCreateBreakEvery input')).toBeVisible();
-
+  await dialog.getByRole('checkbox', { name: /List this table/ }).check();
   await dialog.getByRole('button', { name: /QUICK TABLE/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/tables' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12'))).toBeTruthy();
+  await expect.poll(() => observed.some(x => x.path === '/api/tables' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12') && x.body.includes('"listed":true'))).toBeTruthy();
+  await expect(dialog.getByRole('alert')).toHaveText('BLACKGLASS QA stop after wiring check');
 
-  await dialog.getByRole('button', { name: /MULTI-TABLE TOURNAMENT/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/tournaments' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12'))).toBeTruthy();
+  await dialog.getByText('Multi-table tournament', { exact: true }).click();
+  await dialog.getByRole('checkbox', { name: 'Big blind ante' }).check();
+  const breaks = dialog.getByRole('checkbox', { name: /Scheduled breaks/ });
+  await breaks.uncheck();
+  await expect(dialog.getByLabel('Every (minutes)')).toHaveCount(0);
+  await breaks.check();
+  await expect(dialog.getByLabel('Every (minutes)')).toBeVisible();
+  await dialog.getByRole('button', { name: /Open tournament registration/i }).click();
+  await expect.poll(() => observed.some(x => x.path === '/api/tournaments' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12') && x.body.includes('"bigBlindAnte":true'))).toBeTruthy();
 
   await shot(page, 'internal-create-desktop');
 });
@@ -191,7 +194,7 @@ test('Engine Why/Audit local-state navigation and close semantics survive', asyn
 
 for (const [surface, open] of [
   ['create', async page => page.getByRole('button', { name: /CREATE A TABLE/i }).click()],
-  ['hosted-games', async page => expect(page.getByRole('link',{name:/QA Host/})).toBeVisible()],
+  ['hosted-games', async page => { await page.getByRole('button',{name:'Browse tables'}).click(); await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible(); }],
   ['profile', async page => page.getByRole('button', { name: /Open player profile/i }).click()],
   ['engine', async page => page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click()]
 ]) {
@@ -217,7 +220,9 @@ test('Create remains usable under independent short-height pressure', async ({ p
 test('focus-visible survives on converged internal controls', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await openHome(page);
+  await page.getByRole('button',{name:'Browse tables'}).click();
   const input = page.getByRole('link',{name:/QA Host/});
+  await page.keyboard.press('Tab');
   await input.focus();
   await expect(input).toBeFocused();
   const focus = await input.evaluate(el => {
@@ -230,7 +235,7 @@ test('focus-visible survives on converged internal controls', async ({ page }) =
     };
   });
   expect(focus.outlineStyle).not.toBe('none');
-  expect(focus.outlineColor).toBe('rgb(255, 133, 105)');
+  expect(focus.outlineColor).toBe('rgb(255, 173, 138)');
   expect(focus.outlineWidth).toBe('2px');
   expect(focus.outlineOffset).toBe('3px');
   await shot(page, 'internal-focus-visible');
@@ -249,6 +254,7 @@ function overlaps(a, b, gap = 0) {
 
 test('the hosted directory links remain usable on desktop and portrait',async({page})=>{
   await openHome(page);
+  await page.getByRole('button',{name:'Browse tables'}).click();
   for(const viewport of [{width:1100,height:760},{width:390,height:844}]){
     await page.setViewportSize(viewport);
     const link=page.getByRole('link',{name:/QA Host/});
@@ -264,8 +270,8 @@ test('Create compact title does not collide with the close control', async ({ pa
   await openHome(page);
   await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
   const dialog = page.getByRole('dialog', { name: /Build the room/i });
-  const title = await rect(dialog.locator('.homeCreateTitle h2'));
-  const close = await rect(dialog.getByLabel('Close create game settings'));
+  const title = await rect(dialog.getByRole('heading', { name: 'Build the room.' }));
+  const close = await rect(dialog.getByLabel('Close panel'));
   expect(overlaps(title, close, 6)).toBeFalsy();
 });
 
@@ -305,7 +311,8 @@ for (const [width, height] of [[1440, 900], [390, 844], [320, 740]]) {
       return route.fulfill({ json: route.request().url().includes(testNightId) ? { night: row() } : { nights: [row()] } });
     });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Open games' })).toBeVisible();
+    await page.getByRole('button', { name: 'Browse tables' }).click();
+    await page.getByRole('button', { name: 'PØker Nights' }).click();
     const calendar = page.getByRole('region', { name: 'Upcoming PØker Nights' });
     await expect(calendar.getByRole('link', { name: 'Friday PØker Night' })).toBeVisible();
     await calendar.getByRole('button', { name: 'Reserve seat' }).click();

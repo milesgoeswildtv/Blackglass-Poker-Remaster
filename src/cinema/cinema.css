@@ -1,0 +1,374 @@
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('/fonts/instrument-serif-regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('/fonts/instrument-serif-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* BLACK GLASS uses a neutral club palette. Live tables keep their personal skins. */
+:root {
+  --club-black: #08090a;
+  --club-raised: #191a1c;
+  --club-bone: #f1ece3;
+  --club-silver: #b7b5b2;
+  --club-edge: #393a3b;
+  --club-accent: var(--poker-brand-orange, #ff784b);
+  --club-type: 'Poker UI', system-ui, sans-serif;
+  --club-editorial: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+}
+
+html[data-poker-skin] .homeShell.cinemaHome {
+  overflow: clip;
+  min-height: 100svh;
+  padding: 0 !important;
+  background: var(--club-black) !important;
+  color: var(--club-bone);
+  font-family: var(--club-type);
+}
+html[data-poker-skin] .cinemaHome .homeFrame.cinemaFrameShell {
+  width: 100% !important;
+  max-width: none !important;
+}
+.cinemaViewport {
+  --venue-gutter: clamp(28px, 5.5vw, 108px);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-inline: max(var(--venue-gutter), env(safe-area-inset-left)) max(var(--venue-gutter), env(safe-area-inset-right));
+  background: var(--club-black);
+}
+.cinemaStage, .cinemaFrame, .cinemaScrim, .cinemaReflection { position: absolute; inset: 0; pointer-events: none; }
+.cinemaStage { z-index: -1; overflow: hidden; background: radial-gradient(ellipse at 77% 46%, #252525, #090a0b 70%); }
+.cinemaFrame { isolation: isolate; overflow: hidden; background: #080909; }
+.cinemaFrame img, .cinemaFrame video {
+  display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--desktop-focus, center);
+}
+.cinemaFrame > :is(img, video) { position: relative; z-index: 1; }
+.cinemaFrame .cinemaArtLayer { position: absolute; inset: 0; z-index: 2; }
+.cinemaFrame .cinemaArtLayer[data-background] { z-index: 0; }
+.cinemaReflection { z-index: 3; }
+.cinemaFrame[data-preset="drift"] :is(img,video) { animation: club-drift 20s ease-out both; }
+.cinemaFrame[data-preset="push"] :is(img,video) { animation: club-push 21s ease-out both; }
+.cinemaFrame[data-preset="light"] :is(img,video) { animation: club-material 19s ease-in-out both; }
+.cinemaReflection {
+  background: linear-gradient(114deg, transparent 27%, #e9dbb81c 48%, transparent 64%);
+  animation: club-reflection 15s ease-in-out both;
+}
+.cinemaStage[data-transition="dissolve"] .cinemaFrame:not([data-outgoing]) { animation: club-dissolve 1100ms ease-in-out both; }
+.cinemaStage[data-transition="dark-cut"] .cinemaFrame:not([data-outgoing]) { animation: club-black-in 650ms ease both; }
+.cinemaStage[data-transition="dark-cut"] .cinemaFrame[data-outgoing] { animation: club-black-out 650ms ease both; }
+.cinemaStage[data-transition="light-wipe"] .cinemaFrame:not([data-outgoing]) { animation: club-light-in 1000ms cubic-bezier(.22,.7,.24,1) both; }
+.cinemaStage[data-transition="focus"] .cinemaFrame:not([data-outgoing]) { animation: club-focus 950ms ease-out both; }
+.cinemaStage[data-still] *, .cinemaStage[data-still] { animation: none !important; }
+.cinemaScrim {
+  z-index: 1;
+  background:
+    linear-gradient(90deg, #080909 0%, #080909ee 19%, #080909b8 34%, #08090935 60%, transparent 78%),
+    linear-gradient(180deg, #080909b8 0%, transparent 27%, transparent 65%, #080909bd 94%, #080909 100%);
+}
+@keyframes club-drift { from { transform: scale(1.045) translateX(-.8%); } to { transform: scale(1.085) translateX(.8%); } }
+@keyframes club-push { from { transform: scale(1); } to { transform: scale(1.105); } }
+@keyframes club-material { 0%, 100% { transform: scale(1.02); filter: brightness(.94); } 55% { transform: scale(1.045); filter: brightness(1.06); } }
+@keyframes club-reflection { from { transform: translateX(-48%); opacity: 0; } 48% { opacity: .55; } to { transform: translateX(36%); opacity: 0; } }
+@keyframes club-dissolve { from { opacity: 0; } to { opacity: 1; } }
+@keyframes club-black-in { 0%, 41% { opacity: 0; } to { opacity: 1; } }
+@keyframes club-black-out { from { opacity: 1; } 52%, 100% { opacity: 0; } }
+@keyframes club-light-in { from { clip-path: inset(0 0 0 100%); opacity: .2; } to { clip-path: inset(0); opacity: 1; } }
+@keyframes club-focus { from { opacity: 0; filter: blur(7px); } to { opacity: 1; filter: blur(0); } }
+
+html[data-poker-skin] .cinemaHome .cinemaHeader {
+  min-height: calc(79px + env(safe-area-inset-top)) !important;
+  padding-top: env(safe-area-inset-top) !important;
+  border-bottom: 1px solid #f1ece323 !important;
+}
+.cinemaHeader nav { gap: 9px; }
+.cinemaLogo { display: inline-flex; align-items: center; position: relative; z-index: 3; }
+html[data-poker-skin] .cinemaLogo .pokerWordmark { color: var(--club-bone); font-size: clamp(2.1rem, 3vw, 3.15rem); }
+html[data-poker-skin] .cinemaHome :is(.pokerAppearanceButton, .homeIdentityTicket) {
+  --p-panel: #151617dc;
+  --p-border: #f1ece339;
+  --p-raised: #282829;
+  --p-fg: var(--club-bone);
+  --p-muted: var(--club-silver);
+  --p-radius: 3px;
+}
+.cinemaWelcome {
+  align-self: center;
+  width: min(100%, 478px);
+  padding: clamp(35px, 6vh, 66px) 0 28px;
+  z-index: 1;
+}
+.cinemaKicker {
+  display: flex; align-items: center; gap: .63rem;
+  margin: 0 0 17px; color: #dbcfc2; font: 700 .74rem/1.25 var(--club-type);
+  text-transform: uppercase; letter-spacing: .19em;
+}
+.cinemaKicker span { width: 22px; height: 1px; background: var(--club-accent); }
+html[data-poker-skin] .cinemaWelcome h1 {
+  margin: 0;
+  font-family: var(--club-editorial) !important;
+  color: var(--club-bone);
+  font: 400 clamp(4rem, 7.6vw, 8rem)/.85 var(--club-editorial);
+  letter-spacing: -.035em;
+  text-transform: none;
+  text-wrap: balance;
+}
+.cinemaWelcome h1 em { color: #e0d4c7; font-weight: 400; }
+.cinemaDescription {
+  max-width: 34ch; margin: 22px 0 18px; color: var(--club-silver); font-size: clamp(1rem, 1.4vw, 1.19rem); line-height: 1.35;
+}
+.cinemaMenu { display: grid; width: min(100%, 390px); border-top: 1px solid #eae3d340; }
+.cinemaMenu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  min-height: 57px; padding: 8px 10px 8px 0;
+  color: var(--club-bone); background: transparent; border: 0; border-radius: 0; border-bottom: 1px solid #eae3d330;
+  text-align: left; cursor: pointer;
+  transition: background-color .22s ease, padding .22s ease, color .22s ease;
+}
+.cinemaMenu button strong { display: block; font: 650 1.13rem/1.05 var(--club-type); letter-spacing: .015em; }
+.cinemaMenu button small { display: block; margin-top: 4px; color: var(--club-silver); font: 400 .85rem/1.05 var(--club-type); }
+.cinemaMenu button:is(:focus-visible,[aria-expanded="true"]) { color: #ffd9c7; background: #d4c5b316; padding-inline-start: 9px; }
+.cinemaMenu button:active { background: #d4c5b328; }
+.cinemaMenu button:disabled { opacity: .5; cursor: wait; }
+.clubArrow { display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; vertical-align: -.13em; }
+.cinemaMenuArrow { color: var(--club-accent); }
+@media (hover:hover) {
+  .cinemaMenu button:hover { color: #ffd9c7; background: #d4c5b315; padding-inline-start: 9px; }
+  .cinemaSession:hover, .cinemaVenue a:hover { color: var(--club-accent); }
+}
+.cinemaSession {
+  display: inline-flex; gap: 14px; align-items: center; min-height: 44px; margin-top: 13px;
+  color: var(--club-bone); text-underline-offset: 5px; text-decoration-color: #eae3d369; font-weight: 650;
+}
+.cinemaSession svg { color: var(--club-accent); }
+.cinemaAuthNotice { margin: 11px 0 1px; color: #f2c8b7; font-size: .94rem; }
+.cinemaVenue {
+  display: flex; align-items: center; justify-content: space-between; gap: 15px;
+  padding: 15px 0 calc(19px + env(safe-area-inset-bottom)); border-top: 1px solid #f1ece329;
+  color: var(--club-silver); font: 650 .75rem/1.2 var(--club-type); letter-spacing: .11em;
+}
+.cinemaVenue a { color: inherit; text-decoration: none; }
+.cinemaVenue span { letter-spacing: .21em; white-space: nowrap; }
+.cinemaHomeSupport { width: min(100% - 52px, 1040px); margin: 0 auto; padding: 48px 0 max(34px, env(safe-area-inset-bottom)); }
+.cinemaTablePreview {
+  display: grid; grid-template-columns: minmax(210px, .7fr) minmax(0, 1fr); align-items: center; gap: 24px;
+  padding: 20px 26px; border-block: 1px solid var(--club-edge); background: #101112;
+}
+.cinemaTablePreview h2 { margin: 0; font: 400 clamp(1.55rem, 3vw, 2.4rem)/1 var(--club-editorial); }
+.cinemaTablePreview p { color: var(--club-silver); }
+.cinemaHomeSupport .pokerTableIllustration { max-width: 470px; margin-inline: auto; }
+
+.cinemaIntroShade { position: fixed; inset: 0; background: #000; z-index: 2; pointer-events: none; animation: club-intro-shade 3500ms linear both; }
+.cinemaHome[data-intro] .cinemaFrameShell { z-index: auto !important; }
+.cinemaHome[data-intro] .cinemaViewport { isolation: auto; background: transparent; }
+.cinemaHome[data-intro] .cinemaStage { z-index: 0; }
+.cinemaHome[data-intro] .cinemaHeader { z-index: auto; }
+.cinemaHome[data-intro] .cinemaLogo { z-index: 3; }
+.cinemaHome[data-intro] :is(.cinemaKicker,.cinemaWelcome h1,.cinemaDescription,.cinemaHeader nav,.cinemaSession) {
+  animation: club-intro-control 650ms 2190ms both;
+}
+.cinemaHome[data-intro] .cinemaMenu button { animation: club-intro-control 500ms calc(2410ms + (var(--arrival, 0) * 125ms)) both; }
+.cinemaMenu button:nth-child(2) { --arrival: 1; }
+.cinemaMenu button:nth-child(3) { --arrival: 2; }
+.cinemaMenu button:nth-child(4) { --arrival: 3; }
+.cinemaSkip {
+  position: fixed; z-index: 4; inset: auto max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) auto;
+  min-height: 44px; padding: 8px 15px; border: 1px solid #6e6b66; border-radius: 2px;
+  color: var(--club-bone); background: #121312; font: 650 1rem var(--club-type); cursor: pointer;
+}
+.cinemaSkip svg { margin-left: 8px; color: var(--club-accent); }
+.cinemaBoot { position: fixed; inset: 0; background: #000; }
+.cinemaBoot span { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; white-space: nowrap; }
+@keyframes club-intro-shade { 0%, 50% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes club-intro-control { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+.clubDialog {
+  --p-panel: #151617;
+  --p-raised: #222325;
+  --p-fg: var(--club-bone);
+  --p-muted: var(--club-silver);
+  --p-accent: #f7b594;
+  --p-border: var(--club-edge);
+  --p-radius: 2px;
+  width: min(690px, 100% - 32px);
+  max-height: min(800px, calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
+  background: var(--club-raised); color: var(--club-bone); border: 1px solid #545455; border-radius: 3px;
+  box-shadow: 0 20px 90px #000a; font: 400 1.03rem/1.4 var(--club-type); color-scheme: dark;
+  accent-color: var(--club-accent);
+}
+body:has(.clubDialog[open]) { overflow: hidden; }
+.clubDialog[open] { animation: club-panel-in .21s ease-out both; }
+.clubDialog::backdrop { background: #000b; }
+.clubDialogContent { padding: clamp(18px, 4.5vw, 33px); }
+.clubDialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  margin-bottom: 21px; padding-bottom: 18px; border-bottom: 1px solid var(--club-edge); }
+html[data-poker-skin] .clubDialogHeader h2 { margin: 0; font-family: var(--club-editorial) !important; font: 400 clamp(2.25rem, 5vw, 3.6rem)/.96 var(--club-editorial); letter-spacing: -.055em; text-transform: none; }
+.clubDialogHeader h2:focus { outline: none; }
+.clubDialogHeader p { margin: 0 0 8px; color: #e4b29c; font: 700 .74rem var(--club-type); text-transform: uppercase; letter-spacing: .13em; }
+.clubClose { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border: 1px solid var(--club-edge); border-radius: 2px;
+  background: #202123; color: var(--club-bone); font: 400 1.65rem/1 var(--club-type); cursor: pointer; }
+.clubClose:hover { background: #393838; }
+.cinemaHome :is(a,button):focus-visible, html[data-poker-skin] .clubDialog :is(a,button,input,select,summary):focus-visible {
+  outline: 2px solid #ffad8a; outline-offset: 3px;
+}
+.clubForm { display: grid; gap: 14px; }
+.clubForm p { margin: 0; color: var(--club-silver); }
+.clubForm [role="alert"] { color: #ffcbbb; }
+.clubDialog :is(.clubForm,.clubDirectory) label { display: grid; gap: 5px; color: var(--club-bone); font-size: .95rem; }
+.clubDialog :is(.clubForm,.clubDirectory) :is(input:not([type="checkbox"]), select) {
+  width: 100%; min-width: 0; min-height: 46px; padding: 7px 11px; font: 400 1rem var(--club-type);
+  border: 1px solid #5b5857; border-radius: 2px; background: #111213; color: var(--club-bone);
+}
+.clubDialog input::placeholder { color: #a8a39e; }
+.clubPrimary, .clubTextAction {
+  display: flex; align-items: center; justify-content: space-between; gap: 13px; text-align: left; min-height: 44px;
+  padding: 10px 14px; border: 1px solid transparent; border-radius: 2px; font: 650 1rem/1.1 var(--club-type);
+  text-decoration: none; cursor: pointer;
+}
+.clubPrimary { background: #ded8cc; color: #1b1b1c; }
+.clubPrimary:hover { background: #fff2e5; }
+.clubPrimary:disabled { opacity: .6; cursor: wait; }
+.clubTextAction { width: 100%; border-color: var(--club-edge); background: #202123; color: var(--club-bone); }
+.clubTextAction:hover { background: #2f3030; }
+.clubTextAction svg { color: #ffad8a; }
+.clubDirectory + .clubTextAction { margin-top: 15px; }
+.clubTabs { display: flex; gap: 11px; border-bottom: 1px solid var(--club-edge); margin: 0 0 16px; }
+.clubTabs button { min-height: 44px; padding: 7px 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: transparent; color: var(--club-silver); font: 650 1rem var(--club-type); cursor: pointer; }
+.clubTabs button[aria-pressed="true"] { color: var(--club-bone); border-color: var(--club-accent); }
+.clubDialog .clubSetting { display: flex !important; align-items: center; justify-content: space-between; gap: 8px 14px;
+  min-height: 44px; padding: 7px 0; border-bottom: 1px solid var(--club-edge); }
+.clubSetting :is(input, small) { display: block; }
+.clubSetting input, .clubDirectoryActions input { width: 18px; height: 18px; margin: 3px; flex: none; }
+.clubSetting small, .clubCreateAction small { margin-top: 3px; font-weight: 400; }
+.clubSetting small { color: var(--club-silver); }
+.clubCreateAction small { display: block; }
+.clubCreatePresets { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 18px; }
+.clubPreset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.clubPreset legend { margin-bottom: 7px; padding: 0; font-weight: 650; }
+.clubPreset div { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.clubPreset button, .clubDirectoryActions button {
+  min-height: 40px; padding: 4px 8px; color: var(--club-bone); border: 1px solid var(--club-edge); border-radius: 2px;
+  background: #222325; font: 650 .9rem var(--club-type); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.clubPreset button[aria-pressed="true"] { border-color: #f8aa84; color: #fed0bc; background: #3f2b25; }
+.clubTournament { border: 1px solid var(--club-edge); }
+.clubTournament summary { cursor: pointer; padding: 12px; }
+.clubTournament .clubForm { padding: 0 12px 12px; }
+.clubDirectoryFilters { display: grid; grid-template-columns: minmax(120px, 1.45fr) repeat(2,minmax(105px,1fr)); gap: 7px 12px; }
+.clubDirectoryActions { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; }
+.clubDialog .clubDirectoryActions label { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.clubDirectory ul { padding: 0; margin: 0; list-style: none; }
+.clubDirectory li + li { border-top: 1px solid var(--club-edge); }
+.clubDirectory li a {
+  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) minmax(0,auto) auto; gap: 9px 16px;
+  padding: 10px 8px; color: var(--club-bone); text-decoration: none;
+}
+.clubDirectory li a:hover { background: #292a2b; }
+.clubDirectory li small { display: block; color: var(--club-silver); }
+.clubDirectory li b { overflow-wrap: anywhere; }
+.clubDirectory li strong { color: #ffb696; white-space: nowrap; }
+.clubDirectorySeats { text-align: right; font-variant-numeric: tabular-nums; }
+.clubDialog .pokerNights { margin-top: 0; }
+.clubDialog .audioSettings fieldset { padding-block: 12px; }
+@keyframes club-panel-in { from { opacity: .35; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+
+html[data-poker-skin] .tablePage.clubEntry {
+  --p-panel: #171819;
+  --p-raised: #242424;
+  --p-border: #494847;
+  --p-fg: var(--club-bone);
+  --p-muted: var(--club-silver);
+  --p-accent: #f5aa86;
+  --p-radius: 3px;
+  background: linear-gradient(110deg,#060708ee,#080909aa), url('/cinematics/club/club-door-m.webp') center/cover no-repeat fixed, #09090a !important;
+}
+html[data-poker-skin] .clubEntry :is(.pokerEntryCard,.mttLobbyCard,.mttLobbyHeader) {
+  background: #171819f5 !important;
+  border-color: #494847 !important;
+  color: var(--club-bone);
+}
+.clubEntry :is(.pokerEntryCard,.mttLobbyShell), .cinemaTableEntry .pregameHeaderLeft { animation: club-panel-in .26s ease-out both; }
+html[data-poker-skin] .clubEntry .pokerEntryCard h1 { font-family: var(--club-editorial) !important; letter-spacing: -.05em; font-weight: 400; }
+.clubEntry .pokerEntryCard .pokerWordmark { display: inline-block; margin-bottom: 15px; }
+
+@media (max-width: 800px) {
+  .cinemaViewport { --venue-gutter: 21px; }
+  .cinemaFrame { bottom: auto; height: min(64svh, 590px); }
+  .cinemaFrame img, .cinemaFrame video { object-position: var(--mobile-focus, center); }
+  .cinemaScrim { background: linear-gradient(180deg,#080909a5 0,transparent 17%,#0809091a 29%,#080909ce 52%,#080909 64%),
+    linear-gradient(90deg,#08090980,transparent 85%); }
+  .cinemaWelcome { align-self: end; padding-top: clamp(56px, 19svh, 190px); padding-bottom: 20px; }
+  html[data-poker-skin] .cinemaWelcome h1 { font-size: clamp(3.5rem, 13vw, 5.5rem); text-shadow: 0 2px 26px #000d; }
+  .cinemaDescription { margin: 15px 0; }
+  .cinemaMenu { width: min(100%, 455px); }
+  .cinemaMenu button { min-height: 50px; }
+  .cinemaVenue { padding-top: 12px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  html[data-poker-skin] .cinemaHome .cinemaHeader { min-height: calc(63px + env(safe-area-inset-top)) !important; }
+  .cinemaHomeSupport { width: calc(100% - 42px); padding-block-start: 24px; }
+  .cinemaTablePreview { grid-template-columns: 1fr; gap: 4px; padding: 15px; }
+  .cinemaTablePreview p { margin: 8px 0 15px; }
+}
+@media (max-width: 520px) {
+  .clubDirectoryFilters { grid-template-columns: 1fr 1fr; }
+  .clubDirectoryFilters label:first-child { grid-column: 1 / -1; }
+  .clubCreatePresets { grid-template-columns: 1fr; }
+  .clubTabs { gap: 2px; }
+  .clubTabs button { padding-inline: 9px; }
+  .cinemaHeader nav { gap: 5px; }
+  html[data-poker-skin] .cinemaHeader .pokerAppearanceButton { padding-inline: 7px; font-size: .83rem; }
+  .cinemaHeader .pokerAppearanceButton svg { width: 14px; }
+}
+@media (max-height: 760px) and (max-width: 800px) {
+  .cinemaWelcome { padding-top: clamp(29px, 9svh, 82px); padding-bottom: 10px; }
+  html[data-poker-skin] .cinemaWelcome h1 { font-size: clamp(3.25rem, 12vw, 4.8rem); }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  html[data-poker-skin] .cinemaHome .cinemaHeader { min-height: calc(55px + env(safe-area-inset-top)) !important; }
+  .cinemaFrame { bottom: 0; height: auto; }
+  .cinemaWelcome { padding: 13px 0 8px; }
+  html[data-poker-skin] .cinemaWelcome h1 { font-size: clamp(2.8rem, 8vh, 4rem); }
+  .cinemaWelcome h1 br { display: none; }
+  .cinemaKicker { margin-bottom: 8px; }
+  .cinemaDescription { max-width: 48ch; margin-block: 8px; }
+  .cinemaMenu { grid-template-columns: 1fr 1fr; width: min(100%, 498px); }
+  .cinemaMenu button { min-height: 44px; padding-inline: 5px 10px; }
+  .cinemaSession { margin-top: 5px; }
+  .cinemaVenue { padding-block: 8px calc(8px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cinemaFrame,.cinemaFrame img,.cinemaFrame video,.cinemaReflection,.clubDialog,.clubEntry .pokerEntryCard,.clubEntry .mttLobbyShell,.cinemaTableEntry .pregameHeaderLeft) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-poker-motion="reduced"] :is(.clubDialog,.clubEntry .pokerEntryCard,.clubEntry .mttLobbyShell,.cinemaTableEntry .pregameHeaderLeft) { animation: none !important; }
+
+html[data-poker-skin] .cinemaHome .profileShade { background: #080909bf; backdrop-filter: none; }
+html[data-poker-skin] .cinemaHome .profileDrawer {
+  --p-panel: #191a1c;
+  --p-raised: #242527;
+  --p-fg: var(--club-bone);
+  --p-muted: var(--club-silver);
+  --p-border: var(--club-edge);
+  --p-accent: #ffad8a;
+  --p-radius: 3px;
+}
+html[data-poker-skin] .cinemaHome .profileDrawer h2 { font: 400 clamp(1.75rem,4vw,2.4rem)/1 var(--club-editorial) !important; }
+html[data-poker-skin] .cinemaTableEntry .pokerTableFelt { animation: club-table-light 340ms ease-out; }
+@keyframes club-table-light { from { filter: brightness(.86); } to { filter: brightness(1); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-poker-skin] .cinemaTableEntry .pokerTableFelt { animation: none; }
+}
+html[data-poker-motion="reduced"] .cinemaTableEntry .pokerTableFelt { animation: none; }

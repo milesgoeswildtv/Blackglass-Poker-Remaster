@@ -1,7 +1,10 @@
 import { gameplayCues, sampleCounts, styles } from './sound-library.js';
+import { createAtmosphere } from './atmosphere.js';
 import { audioDefaults, masterLevel } from './preferences.js';
 
 const priority = new Set(['turn', 'warning', 'allin', 'win', 'split', 'major']);
+const cueGroups = { deal: 'cardsVolume', flip: 'cardsVolume', flop: 'cardsVolume', fold: 'cardsVolume', chips: 'chipsVolume',
+  call: 'chipsVolume', raise: 'chipsVolume', allin: 'chipsVolume', collect: 'chipsVolume', turn: 'alertsVolume', warning: 'alertsVolume' };
 const precache = ['navigate', 'confirm', 'cancel', 'turn', 'warning', 'deal', 'flip', 'check', 'call'];
 
 export function createEffects({
@@ -12,6 +15,7 @@ export function createEffects({
   const variants = new Map();
   const recent = new Map();
   const voices = new Set();
+  const atmosphere = createAtmosphere(fetcher);
   let prefs = audioDefaults;
   let context, master, game, ui, room, roomLevel, disposed = false;
   let warmStarted = false;
@@ -91,16 +95,24 @@ export function createEffects({
     for (let i = 0; i < 3; i++) void worker();
   }
 
+  function syncAtmosphere() { atmosphere.sync(context, master, prefs); }
+  function setAtmosphere(intensity) {
+    atmosphere.setIntensity(intensity);
+    syncAtmosphere();
+  }
+
   function resume() {
     if (!context || disposed) return;
-    if (context.state !== 'running') Promise.resolve(context.resume()).catch(() => {});
+    if (context.state === 'running') syncAtmosphere();
+    else Promise.resolve(context.resume()).then(syncAtmosphere).catch(() => {});
   }
 
   function unlock() {
-    if (prefs.sfxMuted || !masterLevel(prefs) || (!prefs.gameEnabled && !prefs.interfaceVolume)) return;
-    if (!getContext()) return;
+    const sounds = !prefs.sfxMuted && (prefs.gameEnabled || prefs.interfaceVolume > 0);
+    const environment = atmosphere.active && (prefs.ambienceEnabled || prefs.loungeEnabled);
+    if (!masterLevel(prefs) || (!sounds && !environment) || !getContext()) return;
     resume();
-    warm();
+    if (sounds) warm();
   }
 
   function update(next) {
@@ -111,6 +123,7 @@ export function createEffects({
     game.gain.setTargetAtTime(prefs.gameEnabled && !prefs.sfxMuted ? prefs.gameVolume : 0, at, .035);
     ui.gain.setTargetAtTime(prefs.sfxMuted ? 0 : prefs.interfaceVolume, at, .035);
     roomLevel.gain.setTargetAtTime(styles[prefs.style].room, at, .065);
+    syncAtmosphere();
   }
 
   function canPlay(bus) {
@@ -119,7 +132,8 @@ export function createEffects({
   }
 
   async function play(cue, { bus = 'game', delay = 0, signal, strength = gameplayCues[cue] ?? .55, accent = true } = {}) {
-    if (!sampleCounts[cue] || !canPlay(bus) || signal?.aborted) return false;
+    const group = cueGroups[cue];
+    if (!sampleCounts[cue] || !canPlay(bus) || signal?.aborted || (group && !prefs[group])) return false;
     const started = now();
     const scheduled = started + delay;
     const previous = recent.get(cue) ?? -Infinity;
@@ -147,7 +161,7 @@ export function createEffects({
     shelf.type = 'highshelf';
     shelf.frequency.value = 2800;
     shelf.gain.value = treatment.presence;
-    const envelope = gain(strength, bus === 'interface' ? ui : game);
+    const envelope = gain(strength * (group ? prefs[group] : 1), bus === 'interface' ? ui : game);
     source.connect(filter);
     filter.connect(shelf);
     shelf.connect(envelope);
@@ -167,17 +181,18 @@ export function createEffects({
     source.start(context.currentTime + Math.max(0, scheduled - now()) / 1000);
     if (bus === 'game' && accent && priority.has(cue) && styleName !== 'default') {
       void play(`accent-${styleName}`, { delay: Math.max(25, scheduled - now() + 43), signal,
-        strength: cue === 'warning' || cue === 'turn' ? .20 : .30, accent: false });
+        strength: (cue === 'warning' || cue === 'turn' ? .20 : .30) * (group ? prefs[group] : 1), accent: false });
     }
     return true;
   }
 
   function dispose() {
     disposed = true;
+    atmosphere.dispose();
     for (const voice of voices) voice.cut();
     buffers.clear();
     Promise.resolve(context?.close()).catch(() => {});
   }
 
-  return { getContext, unlock, resume, update, play, dispose };
+  return { getContext, unlock, resume, update, play, setAtmosphere, dispose };
 }

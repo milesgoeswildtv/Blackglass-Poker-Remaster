@@ -59,7 +59,7 @@ export function AppearanceProvider({ children }) {
     if (cue) audio?.interfaceCue(cue);
   }
 
-  return <AppearanceContext.Provider value={{ selected, open }}>
+  return <AppearanceContext.Provider value={{ selected, open, preferences }}>
     {children}
     <dialog className="pokerAppearance" ref={dialog} aria-labelledby="appearance-title"
       onCancel={event => { event.preventDefault(); close(); }}

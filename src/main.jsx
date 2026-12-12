@@ -12,6 +12,7 @@ import'./black-glass.css';
 import './poker-theme.css';
 import './playing-card.css';
 import './coral-room.css';
+import { skipIntroForVisit } from './cinema/useIntro.js';
 import { AppearanceProvider } from './Appearance.jsx';
 
 const afterdarkPreview=new URLSearchParams(location.search).get('afterdarkPreview')==='1';
@@ -25,8 +26,9 @@ function render(){
 
 async function boot(){
  if(afterdarkPreview){render();return}
- root.render(<div className="telegramBoot"><span>Opening <PokerName/>…</span></div>);
+ root.render(<div className="cinemaBoot" role="status"><span>Opening <PokerName/>…</span></div>);
  await bootstrapPlatform();
+ if (/^#\/(?:practice|table\/|tournament\/|night\/|desktop-qa)/i.test(location.hash) || new URLSearchParams(location.search).has('network')) skipIntroForVisit();
  installSessionRouting();
  addEventListener('hashchange',render);
  render();
