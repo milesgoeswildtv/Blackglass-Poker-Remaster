@@ -1,4 +1,4 @@
-export const NETWORK_BASE = 'https://crashout-network.pages.dev';
+export const NETWORK_BASE = 'https://crashout.games';
 export const NETWORK_HOST_STORE = `${NETWORK_BASE}/#shop/poker`;
 
 export function networkSignIn(next = '') {

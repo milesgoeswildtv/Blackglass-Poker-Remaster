@@ -2,7 +2,8 @@ import { openNetworkSession } from './auth.js';
 import { handleNetworkOAuth } from './network-oauth.js';
 
 const callbackPath = '/api/auth/crashout/callback';
-const productionCallback = 'https://blackglass-poker-remaster.afterdarklabs.workers.dev' + callbackPath;
+const productionCallback = 'https://foldedpoker.com' + callbackPath;
+const legacyCallback = 'https://blackglass-poker-remaster.afterdarklabs.workers.dev' + callbackPath;
 
 function pokerReturn(value) {
   if (/^\/?#\/practice$/.test(String(value || ''))) return '/#/practice';
@@ -12,9 +13,14 @@ function pokerReturn(value) {
 }
 
 export function handleCrashoutIdentityApi(req, env) {
+  const callback = new URL(req.url).origin + callbackPath;
+  const registeredCallbacks = [
+    env.CRASHOUT_OIDC_REDIRECT_URI || productionCallback,
+    env.CRASHOUT_OIDC_LEGACY_REDIRECT_URI || legacyCallback,
+  ];
   return handleNetworkOAuth(req, env, {
     startPath: '/api/auth/crashout/start', callbackPath,
-    callbackUri: env.CRASHOUT_OIDC_REDIRECT_URI || productionCallback,
+    callbackUri: registeredCallbacks.find((uri) => uri === callback),
     configured: Boolean(env.AUTH_SECRET && env.ACCOUNTS),
     errorPath: '/', safeReturn: pokerReturn,
     openSession: (claims) => openNetworkSession(env, claims),
