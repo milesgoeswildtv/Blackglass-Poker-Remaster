@@ -270,7 +270,7 @@ test('a free account can create a regular table, practice, or view the tournamen
   const setup = page.getByRole('dialog', { name: 'Build the room.' });
   await expect(setup.getByRole('button', { name: /Quick table/i })).toBeEnabled();
   await expect(setup.getByRole('button', { name: /Open tournament registration/i })).toHaveCount(0);
-  await expect(setup.getByRole('link', { name: /Tournament host license/ })).toHaveAttribute('href','https://crashout-network.pages.dev/#shop/poker');
+  await expect(setup.getByRole('link', { name: /Tournament host license/ })).toHaveAttribute('href','https://crashout.games/#shop/poker');
   await setup.getByRole('button', { name: 'Close panel' }).click();
   await page.getByRole('button', { name: 'Browse tables' }).click();
   await expect(page.getByRole('link',{name:/QA Host/})).toHaveAttribute('href','#/table/NEW123');

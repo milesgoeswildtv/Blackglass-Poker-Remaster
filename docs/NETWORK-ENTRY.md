@@ -4,7 +4,7 @@ PØker uses the existing CrashØut NetwØrk OAuth client and callback from the p
 
 Signed-in Network players can practice, create a regular table, and join a table or tournament free. A table can appear in the lobby or stay accessible through its link. Table credentials remain in the existing per-player session. Practice runs on a separate table instance per Network player and is excluded from the directory and career statistics. See [PØker lobby and poker nights](POKER-NIGHTS.md) for scheduled games and reservations.
 
-Permanent tournament hosting is a one-time $25 USD purchase in the [CrashØut NetwØrk PØker store](https://crashout-network.pages.dev/#shop/poker). The Network grants the account-bound entitlement after a verified payment webhook. A full refund removes tournament hosting access. PØker checks the Network entitlement before creating a tournament and keeps regular play available if the Store is unavailable. Historical PØker host credits remain in account storage.
+Permanent tournament hosting is a one-time $25 USD purchase in the [CrashØut NetwØrk PØker store](https://crashout.games/#shop/poker). The Network grants the account-bound entitlement after a verified payment webhook. A full refund removes tournament hosting access. PØker checks the Network entitlement before creating a tournament and keeps regular play available if the Store is unavailable. Historical PØker host credits remain in account storage.
 
 ## Release verification
 
