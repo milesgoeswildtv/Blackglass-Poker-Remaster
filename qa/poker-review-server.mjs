@@ -89,7 +89,7 @@ const server = await preview({
         if (!url.pathname.startsWith('/api/')) return next();
         if (url.pathname === '/api/auth/me') return mode ? json(200, reviewAccount) : json(401, {});
         if (url.pathname === '/api/auth/crashout/start') {
-          res.writeHead(302, { location: 'https://crashout-network.pages.dev/' });
+          res.writeHead(302, { location: 'https://crashout.games/' });
           return res.end();
         }
         if (url.pathname === '/api/telegram/config') return json(200, { enabled: false });

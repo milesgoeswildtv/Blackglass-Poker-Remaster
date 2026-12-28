@@ -46,3 +46,16 @@ test('a verified Network player opens a Pokeя session and returns to their priv
   assert.equal(player.provider, 'network');
   assert.equal(synced[0].id, player.id);
 });
+
+test('the official and legacy hosts each start OAuth with their exact callback', async () => {
+  const env = { AUTH_SECRET: 'fixture', ACCOUNTS: {}, CRASHOUT_OIDC_CLIENT_ID: 'fixture',
+    CRASHOUT_OIDC_CLIENT_SECRET: 'fixture' };
+  for (const host of [origin, 'https://foldedpoker.com']) {
+    const result = await handleCrashoutIdentityApi(new Request(host + '/api/auth/crashout/start'), env);
+    assert.equal(result.status, 302);
+    assert.equal(new URL(result.headers.get('location')).searchParams.get('redirect_uri'),
+      host + '/api/auth/crashout/callback');
+  }
+  const result = await handleCrashoutIdentityApi(new Request('https://foldedpoker.com.example/api/auth/crashout/start'), env);
+  assert.equal(result.status, 503);
+});
