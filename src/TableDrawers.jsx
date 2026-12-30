@@ -47,7 +47,7 @@ export function TableDrawers({ state, code, kind, left, right, chat, closeLeft, 
         <button type="button" onClick={() => onAction(me.sittingOut ? 'sitin' : 'sitout')}>
           {me.sittingOut ? 'Sit In' : 'Sit Out'}
         </button>}
-      {kind !== 'tournament' && state.started && me?.host && <>
+      {kind !== 'tournament' && !state.coinTable && state.started && me?.host && <>
         {state.street !== 'showdown' && <button type="button" onClick={() => onAction(state.paused ? 'resume' : 'pause')}>{state.paused ? 'Resume' : 'Pause'}</button>}
         <button type="button" className="bgEndGame" onClick={() => {
           if (window.confirm('End this game for everyone at this table?')) onAction('end');

@@ -84,6 +84,10 @@ export async function gatePokerRequest(req,env){
  }
  if(hostKind==='table')delete body.pokerNight;
  const avatarUrl=String(profile?.account?.links?.discord?.avatarUrl||profile?.account?.links?.telegram?.avatarUrl||identity.avatarUrl||'').trim();
+ if(field||isAction){
+  delete body.coinIdentity;
+  if(identity.provider==='network')body.coinIdentity=identity.id;
+ }
  if(field){body[field]=identity.displayName||identity.username||'Player';body.accountId=canonicalId;body.avatarUrl=avatarUrl}if(isRecover)body.accountId=canonicalId
  if(isAction){body.avatarUrl=avatarUrl;body.displayName=identity.displayName||identity.username||'Player'}
  if(isAction&&String(body.type||'')==='addbot'){if(!testBotToolsEnabled(env))return{request:req,response:json({error:'Test bot tools are disabled.'},403),identity,canonicalId,hostKind};const ownerAccountId=String(env?.CRASHOUT_OWNER_ACCOUNT_ID||'').trim();if(ownerAccountId&&String(canonicalId)!==ownerAccountId)return{request:req,response:json({error:'Test bot tools are restricted to the Crashout owner account.'},403),identity,canonicalId,hostKind}}
