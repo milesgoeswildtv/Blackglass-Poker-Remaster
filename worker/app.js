@@ -241,7 +241,11 @@ async joinTable(req){if(this.data.street==='finished')return json({error:'This g
   if(seated)return json({code:this.data.code,token:seated.token});
   const blocked=pokerNightJoinError(this.data.pokerNight,this.data.players,b.accountId);if(blocked)return json({error:blocked},409);
  }
- const beforeHumans=this.data?.players?.filter(p=>!p.testBot&&!p.eliminated).length||0,response=await super.fetch(req);if(response.ok&&this.data){const j=await response.clone().json().catch(()=>({})),p=this.data.players.find(x=>x.token===j.token);if(p){p.accountId=String(b.accountId||'')||null;p.coinIdentity=b.coinIdentity||null;p.avatarUrl=cleanAvatarUrl(b.avatarUrl);p.timeBankMs=normalizeTimeBankMs(p.timeBankMs);p.stats.chipsWon??=0;await this.save();this.broadcast();if(!this.isMTT()){const host=this.data.players.find(x=>x.host&&!x.testBot),humanCount=this.data.players.filter(x=>!x.testBot&&!x.eliminated).length;if(host?.accountId&&p.id!==host.id){const ready=beforeHumans<2&&humanCount>=2,event=ready?{id:`table-ready:${this.data.code}:${p.id}`,kind:'table-ready',code:this.data.code,playerCount:humanCount}:{id:`player-joined:${this.data.code}:${p.id}`,kind:'player-joined',code:this.data.code,playerName:p.name,playerCount:humanCount};await enqueueAccountNotification(this.env,host.accountId,event)}}}}return response}
+ const beforeHumans=this.data?.players?.filter(p=>!p.testBot&&!p.eliminated).length||0,response=await super.fetch(req);
+ if(!response.ok&&this.data.coinTable){
+  await coinCommand(this.env,this.data.coinTable.match,'withdraw',{player:b.coinIdentity}).catch(()=>{});
+ }
+ if(response.ok&&this.data){const j=await response.clone().json().catch(()=>({})),p=this.data.players.find(x=>x.token===j.token);if(p){p.accountId=String(b.accountId||'')||null;p.coinIdentity=b.coinIdentity||null;p.avatarUrl=cleanAvatarUrl(b.avatarUrl);p.timeBankMs=normalizeTimeBankMs(p.timeBankMs);p.stats.chipsWon??=0;await this.save();this.broadcast();if(!this.isMTT()){const host=this.data.players.find(x=>x.host&&!x.testBot),humanCount=this.data.players.filter(x=>!x.testBot&&!x.eliminated).length;if(host?.accountId&&p.id!==host.id){const ready=beforeHumans<2&&humanCount>=2,event=ready?{id:`table-ready:${this.data.code}:${p.id}`,kind:'table-ready',code:this.data.code,playerCount:humanCount}:{id:`player-joined:${this.data.code}:${p.id}`,kind:'player-joined',code:this.data.code,playerName:p.name,playerCount:humanCount};await enqueueAccountNotification(this.env,host.accountId,event)}}}}return response}
 async practiceSession(req){
  const seat=await req.json();
  if(this.data?.street==='finished'){
@@ -287,7 +291,9 @@ async fetch(req){
    return json({error:error.message},422);
   }
  }
- const response=await super.fetch(req);if(response.ok&&this.data){
+ const response=await super.fetch(req);
+ if(!response.ok&&funding)await coinCommand(this.env,funding.match,'cancel').catch(()=>{});
+ if(response.ok&&this.data){
   if(funding){
    this.data.coinTable=funding;
    await this.state.storage.setAlarm(Date.parse(funding.deadline));
