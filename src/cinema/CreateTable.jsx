@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ClubArrow from './ClubArrow.jsx';
 import { NETWORK_HOST_STORE, networkSignIn } from '../AccessHome.jsx';
 import { selectedBlindStructure } from '../blind-structure.js';
@@ -26,6 +26,16 @@ export default function CreateTable({ account, loading, draft, setDraft, pending
   const [error, setError] = useState('');
   const patch = changes => setDraft(current => ({ ...current, ...changes }));
   const canHost = account?.hostAccess === true;
+  const [terms, setTerms] = useState(null);
+  const [tier, setTier] = useState('');
+  useEffect(() => {
+    if (!account) return;
+    const request = new AbortController();
+    fetch('/api/tables/coin-terms', { signal: request.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(setTerms).catch(() => {});
+    return () => request.abort();
+  }, [account]);
 
   async function create(tournament) {
     if (!account || lock.current || tournament && !canHost) return;
@@ -40,7 +50,7 @@ export default function CreateTable({ account, loading, draft, setDraft, pending
         blindMinutes: draft.customBlinds ? Math.max(1, Number(draft.customBlinds)) : draft.blinds,
         blindStructure: selectedBlindStructure(),
         ...(tournament ? { breaksEnabled: draft.breaks, breakEveryMinutes: Math.max(5, Number(draft.breakEvery) || 55),
-          breakDurationMinutes: Math.max(1, Number(draft.breakDuration) || 5), bigBlindAnte: draft.ante } : { listed: draft.listed })
+          breakDurationMinutes: Math.max(1, Number(draft.breakDuration) || 5), bigBlindAnte: draft.ante } : { listed: draft.listed, ...(tier && terms?.available ? { coinTier: tier, coinQuote: terms.buy_ins[tier] } : {}) })
       };
       const response = await fetch(tournament ? '/api/tournaments' : '/api/tables', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params)
@@ -74,9 +84,18 @@ export default function CreateTable({ account, loading, draft, setDraft, pending
     </div>
     <label className="clubSetting"><span>List this table in the lobby<small>Private tables can be joined by invite.</small></span>
       <input type="checkbox" checked={draft.listed} onChange={event => patch({ listed: event.target.checked })}/></label>
+    {terms?.available && <label className="clubSetting"><span>Table buy-in</span>
+      <select value={tier} disabled={!!busy} onChange={event => setTier(event.target.value)}>
+        <option value="">Free</option>
+        {Object.entries({ d: 'Ð', a: 'A', o: 'Ø' }).map(([key, label]) =>
+          <option key={key} value={key}>{label} Tier · {terms.buy_ins[key].toLocaleString()} CØIN</option>)}
+      </select>
+    </label>}
     <button type="button" className="clubPrimary clubCreateAction" data-poker-ui-sound="confirm" disabled={!!busy}
       onClick={() => create(false)}><span><strong>{busy === 'table' ? 'Building table…' : 'Quick table'}</strong>
-        <small>Free · 2–9 players · one table</small></span><ClubArrow/></button>
+        <small>{tier && terms?.available
+          ? `${terms.buy_ins[tier].toLocaleString()} CØIN buy-in · ${terms.min_players}–8 players`
+          : 'Free · 2–9 players · one table'}</small></span><ClubArrow/></button>
     {canHost ? <details className="clubTournament">
       <summary>Multi-table tournament</summary>
       <div className="clubForm">
