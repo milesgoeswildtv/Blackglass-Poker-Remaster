@@ -85,3 +85,26 @@ for (const [width,height] of [[1440,900],[320,640]]) {
     expect(Object.keys(requests[1])).toHaveLength(3);
   });
 }
+
+test('play-chip table creation stays available while funded admission is off', async ({ page }) => {
+  await page.setViewportSize({ width:390,height:844 });
+  await page.route('https://telegram.org/js/**', route=>route.fulfill({body:''}));
+  let creation;
+  await page.route('**/api/**', route => {
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/auth/me')return route.fulfill({json:reviewAccount});
+    if(path.endsWith('/coin-terms'))return route.fulfill({json:{...terms,available:false}});
+    if(path==='/api/tables'){
+      creation=route.request().postDataJSON();
+      return route.fulfill({json:{code,token}});
+    }
+    return route.fulfill({status:404,json:{}});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Create a table'}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('button',{name:'Create table · 50 CØIN'})).toBeDisabled();
+  await dialog.getByRole('button',{name:'Create a play-chip table'}).click();
+  await expect(page).toHaveURL(new RegExp(`#/table/${code}$`));
+  expect(creation).toEqual({mode:'play-chip',requestId:expect.any(String)});
+});

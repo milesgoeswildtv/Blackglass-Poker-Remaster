@@ -144,6 +144,7 @@ test('the authenticated lobby immediately lists funded creation and quotes only 
  const owner={...guest,id:'network:creator',providerId:'creator',displayName:'Creator'};
  await Promise.all([accountRequest(env,owner,'/sync'),accountRequest(env,opponent,'/sync')]);
  const commands=[];
+ let fundedAdmission=true;
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   const input=JSON.parse(options.body);
   if(String(url).endsWith('poker-host-access')){
@@ -151,6 +152,7 @@ test('the authenticated lobby immediately lists funded creation and quotes only 
    assert.equal(input.include_coin,true);
    return Response.json({host_access:false,coin_balance:800});
   }
+  if(input.operation==='coin-terms')return Response.json({available:fundedAdmission});
   commands.push(input.command);
   return Response.json({buy_in:250,min_players:4,deadline:new Date(Date.now()+1800000).toISOString()});
  });
@@ -179,4 +181,16 @@ test('the authenticated lobby immediately lists funded creation and quotes only 
  const returned=await (await call(`/api/tables/${room.code}/entry`,opponentCookie)).json();
  assert.equal(returned.table.own,true);
  assert.equal(returned.table.seated,2);
+ const limited={mode:'play-chip',requestId:crypto.randomUUID(),startingChips:7777};
+ assert.equal((await call('/api/tables',ownerCookie,limited)).status,409);
+ fundedAdmission=false;
+ const processed=commands.length;
+ const playChipRoom=await (await call('/api/tables',ownerCookie,limited)).json();
+ assert.ok(playChipRoom.code);
+ assert.deepEqual(await (await call('/api/tables',ownerCookie,limited)).json(),playChipRoom);
+ const state=await (await call(`/api/tables/${playChipRoom.code}`,ownerCookie)).json();
+ assert.equal(state.startingChips,2500);
+ assert.equal(state.coinTable,undefined);
+ assert.equal(commands.length,processed);
+ assert.ok(tables.get(playChipRoom.code).data.playChipCreation);
 });

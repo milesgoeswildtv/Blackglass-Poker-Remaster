@@ -77,7 +77,7 @@ export function coinPlacements(players) {
 }
 
 export async function reportMatchResult(env, data) {
-  if (env.CRASHOUT_POKER_PROGRESS !== '1' || data.endedByHost || data.practice || data.tournamentCode ||
+  if (env.CRASHOUT_POKER_PROGRESS !== '1' || data.endedByHost || data.practice || data.playChipCreation || data.tournamentCode ||
       data.finishedAt - (data.startedAt ?? data.finishedAt) < 90_000 ||
       data.players.length < 2 || data.players.some(player => player.testBot || !player.coinIdentity)) return;
   // A complete engine finish order is required for both free and funded match facts.

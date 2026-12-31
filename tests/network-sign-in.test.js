@@ -59,3 +59,18 @@ test('the official and legacy hosts each start OAuth with their exact callback',
   const result = await handleCrashoutIdentityApi(new Request('https://foldedpoker.com.example/api/auth/crashout/start'), env);
   assert.equal(result.status, 503);
 });
+
+test('isolated OAuth uses its configured issuer and callback', async () => {
+  const stage = 'https://folded-poker-staging.afterdarklabs.workers.dev';
+  const issuer = 'https://example-staging.supabase.co/auth/v1';
+  const env = { AUTH_SECRET:'fixture', ACCOUNTS:{}, CRASHOUT_OIDC_CLIENT_ID:'fixture',
+    CRASHOUT_OIDC_CLIENT_SECRET:'fixture', CRASHOUT_OIDC_ISSUER:issuer,
+    CRASHOUT_OIDC_REDIRECT_URI:stage+'/api/auth/crashout/callback' };
+  const req=new Request(stage+'/api/auth/crashout/start');
+  const response=await handleCrashoutIdentityApi(req,env);
+  const target=new URL(response.headers.get('location'));
+  assert.equal(target.origin+target.pathname,issuer+'/oauth/authorize');
+  assert.equal(target.searchParams.get('redirect_uri'),env.CRASHOUT_OIDC_REDIRECT_URI);
+  const invalid=await handleCrashoutIdentityApi(req,{...env,CRASHOUT_OIDC_ISSUER:'http://example.test'});
+  assert.equal(invalid.status,503);
+});

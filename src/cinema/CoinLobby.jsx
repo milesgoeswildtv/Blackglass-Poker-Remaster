@@ -50,19 +50,21 @@ export function CreateCoinTable({ account, loading, pendingChange }) {
     if (!storageKey) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey));
-      if (Object.hasOwn(COIN_TIERS, saved?.coinTier) && saved.expiresAt > Date.now()) {
+      if ((Object.hasOwn(COIN_TIERS, saved?.coinTier) || saved?.mode === 'play-chip') && saved.expiresAt > Date.now()) {
         setPendingRequest(saved);
-        setTier(saved.coinTier);
+        if (saved.coinTier) setTier(saved.coinTier);
       }
     } catch { /* A stale browser record does not prevent creation. */ }
   }, [storageKey]);
   useEffect(() => {
     if (!account) return;
     const controller = new AbortController();
-    Promise.all([lobbyRequest('/api/tables/coin-terms', { signal: controller.signal }),
-      lobbyRequest('/api/coin-wallet', { signal: controller.signal })]).then(([terms, wallet]) => {
-      setQuote({ terms, ...wallet });
-    }).catch(error => { if (!controller.signal.aborted) setNotice(error.message); });
+    async function loadQuote() {
+      const terms = await lobbyRequest('/api/tables/coin-terms', { signal: controller.signal });
+      const wallet = terms.available ? await lobbyRequest('/api/coin-wallet', { signal: controller.signal }) : {};
+      if (!controller.signal.aborted) setQuote({ terms, ...wallet });
+    }
+    loadQuote().catch(error => { if (!controller.signal.aborted) setNotice(error.message); });
     return () => controller.abort();
   }, [account]);
   if (loading) return <p role="status">Checking your NetwØrk session…</p>;
@@ -72,17 +74,21 @@ export function CreateCoinTable({ account, loading, pendingChange }) {
   const { terms, balance } = quote;
   const buyIn = pendingRequest?.coinQuote ?? terms.buy_ins[tier];
   const maximum = buyIn * COIN_CAPACITY;
-  async function create() {
-    if (lock.current || (!pendingRequest && (!terms.available || balance < buyIn))) return;
+  const retryingPlayChip = pendingRequest?.mode === 'play-chip';
+  async function create(playChip = false) {
+    if (lock.current || (playChip ? terms.available : !pendingRequest && (!terms.available || balance < buyIn))) return;
     lock.current = true;
     pendingChange(true);
     setBusy(true);
     setFailure('');
-    const previous = pendingRequest || { coinTier: tier, coinQuote: buyIn, requestId: crypto.randomUUID(), expiresAt: Date.now() + 1800000 };
+    const previous = pendingRequest || {
+      ...(playChip ? { mode: 'play-chip' } : { coinTier: tier, coinQuote: buyIn }),
+      requestId: crypto.randomUUID(), expiresAt: Date.now() + 1800000
+    };
     saveRequest(previous);
-    const { coinTier, coinQuote, requestId } = previous;
+    const { expiresAt, ...payload } = previous;
     try {
-      const result = await lobbyRequest('/api/tables', post({ coinTier, coinQuote, requestId }));
+      const result = await lobbyRequest('/api/tables', post(payload));
       saveRequest(null);
       rememberPlayerSession(result.code, result.token);
       location.hash = `#/table/${result.code}`;
@@ -106,11 +112,16 @@ export function CreateCoinTable({ account, loading, pendingChange }) {
     <Metrics items={ [['Starting stack', `${buyIn.toLocaleString()} chips`], ['Seats', `${terms.min_players}–${COIN_CAPACITY}`],
       ['Maximum prize pool', coinText(maximum)]] }/>
     <Metrics items={projectedPrizes(maximum).map((prize, index) => [`${['1st', '2nd', '3rd'][index]} at a full table`, coinText(prize)])}/>
-    <div className="coinPanelFooter"><span>Public table · Invite code included<br/>Balance <b>{coinText(balance)}</b></span>
-      <button className="clubPrimary" type="button" disabled={busy || !pendingRequest && (!terms.available || balance < buyIn)} onClick={create}>
-        {busy ? 'Creating table…' : pendingRequest ? 'Retry table creation' : `Create table · ${coinText(buyIn)}`} <ClubArrow/>
+    <div className="coinPanelFooter"><span>Public table · Invite code included{balance != null && <><br/>Balance <b>{coinText(balance)}</b></>}</span>
+      <button className="clubPrimary" type="button" disabled={busy || retryingPlayChip || !pendingRequest && (!terms.available || balance < buyIn)} onClick={() => create()}>
+        {busy ? 'Creating table…' : pendingRequest && !retryingPlayChip ? 'Retry table creation' : `Create table · ${coinText(buyIn)}`} <ClubArrow/>
       </button></div>
-    {!terms.available && <p role="status">CØIN tables are currently unavailable.</p>}
+    {!terms.available && <>
+      <p role="status">CØIN tables are awaiting release.</p>
+      {!pendingRequest?.coinTier && <button className="clubTextAction" type="button" disabled={busy} onClick={() => create(true)}>
+        {retryingPlayChip ? 'Retry play-chip table' : 'Create a play-chip table'} <ClubArrow/>
+      </button>}
+    </>}
     {!pendingRequest && balance < buyIn && <p role="status">Your CØIN balance is below this entry.</p>}
     {failure && <p role="alert">{failure}</p>}
   </div>;

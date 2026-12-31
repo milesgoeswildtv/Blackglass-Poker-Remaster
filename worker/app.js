@@ -37,15 +37,25 @@ export default{async fetch(req,env){const u=new URL(req.url);
  }
  if(u.pathname==='/api/health')return json({ok:true,name:'FULL TILT POKER',version:'0.44.0',realtime:'websocket-hibernation',engine:'mtt-idempotent-child-provisioning-safe-hand-boundary-table-moves-synchronized-lifecycle-global-blind-clock-explicit-host-end-strict-table-config-exact-showdown-awards',spectators:'read-only',chat:'realtime',presentation:'animated-table-fx-web-audio'});if(u.pathname==='/api/tables'&&req.method==='POST'){
   const body=await req.json().catch(()=>null);
-  if(!isCoinTier(body?.coinTier)||!Number.isSafeInteger(body.coinQuote)||!body.coinIdentity||
+  const playChip=body?.mode==='play-chip';
+  if((!playChip&&(!isCoinTier(body?.coinTier)||!Number.isSafeInteger(body.coinQuote)))||!body?.coinIdentity||
      !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.requestId||''))
    return json({error:'Select a CØIN tier and confirm the buy-in with your NetwØrk account.'},400);
-  const creationId=await commandId(['create',body.coinIdentity,body.requestId]);
+  if(playChip){
+   try{
+    if((await coinTerms(env)).available!==false)
+     return json({error:'Choose a CØIN tier to create a table.'},409);
+   }catch{
+    return json({error:'Table availability could not be verified. Try again.'},503);
+   }
+  }
+  const mode=playChip?'play-chip':'funded';
+  const creationId=await commandId(['create',body.coinIdentity,body.requestId,...(playChip?[mode]:[])]);
   for(let attempt=0;attempt<CODE_RETRIES;attempt++){
    const key=await commandId([creationId,attempt]);
    const code=(Number.parseInt(key.replaceAll('-','').slice(0,12),16)%36**6).toString(36).padStart(6,'0').toUpperCase();
    const stub=env.TABLES.get(env.TABLES.idFromName(code));
-   const response=await stub.fetch(new Request('https://table/funded-init',{method:'POST',headers:{'content-type':'application/json'},
+   const response=await stub.fetch(new Request(`https://table/${mode}-init`,{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({code,creationId,coinIdentity:body.coinIdentity,coinTier:body.coinTier,coinQuote:body.coinQuote,
      accountId:body.accountId,hostName:body.hostName,avatarUrl:body.avatarUrl})}));
    if(response.status!==409)return response;
@@ -79,7 +89,7 @@ networkMatchPending(){
  const d=this.data,c=d?.coinTable;
  if(c&&!c.finalized)return true;
  return this.env?.CRASHOUT_POKER_PROGRESS==='1'&&!d?.networkMatchReported&&
-   !d?.endedByHost&&!d?.practice&&!this.isMTT()&&
+   !d?.endedByHost&&!d?.practice&&!d?.playChipCreation&&!this.isMTT()&&
    Number.isFinite(d?.finishedAt)&&Date.now()-d.finishedAt<9*60*1000;
 }
 async finishCoinTable(){
@@ -317,7 +327,7 @@ async practiceSession(req){
  }
  return json({token:host.token,practice:true});
 }
-async initializeTable(req,funded){
+async initializeTable(req,{funded=false,playChip=false}={}){
  const b=await req.json();
  let terms, config, match;
  if(funded){
@@ -346,6 +356,12 @@ async initializeTable(req,funded){
    return json({error:error.message},422);
   }
  }else{
+  if(playChip&&this.data){
+   if(this.data.playChipCreation!==b.creationId)return json({error:'Table already exists.'},409);
+   if(this.data.street==='finished')return json({error:'This creation request has already been used.'},422);
+   const host=this.data.players.find(player=>player.host&&player.accountId===b.accountId);
+   return host?json({code:this.data.code,token:host.token}):json({error:'Table already exists.'},409);
+  }
   if(this.data?.pokerNight&&this.data.pokerNight.id===b.pokerNight?.id&&this.data.players[0]?.accountId===b.accountId)
    return json({code:this.data.code});
   try{config={...normalizeTableConfig(b),blindStructure:normalizeBlindStructure(b.blindStructure)}}
@@ -357,6 +373,7 @@ async initializeTable(req,funded){
    data.coinTable={match,tier:b.coinTier,buyIn:terms.buy_in,minPlayers:terms.min_players,deadline:terms.deadline};
    data.startingChips=host.chips=config.startingChips;
   }
+  if(playChip)data.playChipCreation=b.creationId;
   data.blindStructure=config.blindStructure;
   [data.smallBlind,data.bigBlind]=config.blindStructure[0];
   data.minRaise=data.bigBlind;
@@ -383,14 +400,14 @@ async initializeTable(req,funded){
  }
 }
 async fetch(req){
- await this.load();const u=new URL(req.url);if(u.pathname==='/practice-session'&&req.method==='POST')return this.practiceSession(req);if(u.pathname==='/admin-summary'&&req.method==='GET')return this.data?json(this.adminSummary()):json({error:'Table not found.'},404);if(u.pathname==='/access-exists'&&req.method==='GET'){if(!this.data)return json({error:'Table not found.'},404);if(this.data.street==='finished')return json({error:'This game is complete and no longer accepts new access.',postgameEndsAt:this.data.postgameEndsAt||null},410);return json({ok:true,kind:'table',code:this.data.code,started:!!this.data.started})}if(!this.data&&u.pathname!=='/init'&&u.pathname!=='/funded-init'&&u.pathname!=='/mtt/provision')return json({error:'Table not found.'},404);if(this.data&&postgameExpired(this.data)&&u.pathname!=='/mtt/control'){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This game has closed. Return to the PØker lobby.',postgameExpired:true},410)}
+ await this.load();const u=new URL(req.url);if(u.pathname==='/practice-session'&&req.method==='POST')return this.practiceSession(req);if(u.pathname==='/admin-summary'&&req.method==='GET')return this.data?json(this.adminSummary()):json({error:'Table not found.'},404);if(u.pathname==='/access-exists'&&req.method==='GET'){if(!this.data)return json({error:'Table not found.'},404);if(this.data.street==='finished')return json({error:'This game is complete and no longer accepts new access.',postgameEndsAt:this.data.postgameEndsAt||null},410);return json({ok:true,kind:'table',code:this.data.code,started:!!this.data.started})}if(!this.data&&u.pathname!=='/init'&&u.pathname!=='/funded-init'&&u.pathname!=='/play-chip-init'&&u.pathname!=='/mtt/provision')return json({error:'Table not found.'},404);if(this.data&&postgameExpired(this.data)&&u.pathname!=='/mtt/control'){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This game has closed. Return to the PØker lobby.',postgameExpired:true},410)}
  if(u.pathname==='/mtt/provision'&&req.method==='POST'){try{return json(await this.provisionMTT(await req.json()),201)}catch(e){return json({error:e.message},409)}}
- if(u.pathname==='/funded-init'&&req.method==='POST'){
-  const pending=this.pokerNightJoinQueue.then(async()=>{await this.load();return this.initializeTable(req,true)});
+ if(['/funded-init','/play-chip-init'].includes(u.pathname)&&req.method==='POST'){
+  const pending=this.pokerNightJoinQueue.then(async()=>{await this.load();return this.initializeTable(req,{funded:u.pathname==='/funded-init',playChip:u.pathname==='/play-chip-init'})});
   this.pokerNightJoinQueue=pending.catch(()=>{});
   return pending;
  }
- if(u.pathname==='/init'&&req.method==='POST')return this.initializeTable(req,false);
+ if(u.pathname==='/init'&&req.method==='POST')return this.initializeTable(req);
  if(u.pathname==='/recover'&&req.method==='POST'){const b=await req.json().catch(()=>({})),accountId=String(b.accountId||'');if(!accountId)return json({error:'Account id required.'},400);const p=this.data.players.find(x=>!x.testBot&&x.accountId===accountId);if(!p)return json({error:'No player seat is linked to this account.'},404);return json({code:this.data.code,token:p.token,playerId:p.id,host:!!p.host,finished:this.data.street==='finished'})}
  if(u.pathname==='/admin-control'&&req.method==='POST'){if(this.isMTT())return json({error:'Tournament child tables are controlled by the tournament coordinator.'},403);const b=await req.json().catch(()=>({})),action=String(b.action||'').toLowerCase(),host=this.data.players.find(p=>p.host&&!p.testBot);if(!host)return json({error:'Host seat unavailable.'},409);try{if(action==='pause')this.pause(host);else if(action==='resume')this.resume(host);else if(action==='end'){endTournamentState(this.data);this.clearTurnClock();this.armPostgame(this.data.endedAt);this.logAction({type:'admin-end',text:'Game ended by Crashout owner console.'})}else return json({error:'Action must be pause, resume, or end.'},400);await this.save();if(action==='end'){await this.finishCoinTable();await this.syncGameRegistrySnapshot()}this.broadcast();return json(this.adminSummary())}catch(e){return json({error:e.message},409)}}
  if(u.pathname==='/mtt/control'&&req.method==='POST'){if(!this.isMTT())return json({error:'Not a tournament child table.'},403);try{return json(await this.controlMTT(await req.json()))}catch(e){return json({error:e.message},400)}}
