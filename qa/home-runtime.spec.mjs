@@ -263,6 +263,16 @@ test('a signed-out direct room link preserves the return route in Network sign-i
     .toHaveAttribute('href','/api/auth/crashout/start?next=%23%2Ftable%2FNEW123');
 });
 
+test('the tournament return link opens signed-in hosting and preserves signed-out sign-in', async ({ page }) => {
+  await mockHomeApis(page);
+  await page.goto('/#/tournaments');
+  await expect(page.getByRole('button', { name: 'Host tournament' })).toBeVisible();
+  await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: {} }));
+  await page.reload();
+  await expect(page.getByRole('dialog').getByRole('link', { name: /Log in through CrashØut NetwØrk/i }))
+    .toHaveAttribute('href', '/api/auth/crashout/start?next=%23%2Ftournaments');
+});
+
 test('an unlicensed account can create a CØIN table, practice, or view the tournament license', async ({ page }) => {
   await mockHomeApis(page);
   await page.route('**/api/auth/me',route=>route.fulfill({json:{...accountFixture(),hostAccess:false}}));
@@ -273,7 +283,7 @@ test('an unlicensed account can create a CØIN table, practice, or view the tour
   await expect(setup.getByRole('button', { name: /Open tournament registration/i })).toHaveCount(0);
   await setup.getByRole('button', { name: 'Close panel' }).click();
   await page.getByRole('button', { name: 'Tournaments' }).click();
-  await expect(page.getByRole('link', { name: /Get host license/ })).toHaveAttribute('href','https://crashout.games/#shop/poker');
+  await expect(page.getByRole('link', { name: /Buy Tournament License/ })).toHaveAttribute('href','https://crashout.games/exchange/poker');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Join table' }).click();
   await expect(page.getByText('QA Host · NEW123')).toBeVisible();

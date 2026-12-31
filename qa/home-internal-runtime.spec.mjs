@@ -153,7 +153,7 @@ test('Profile retains Appearance, Network account, notifications and lifetime st
   await expect(drawer).not.toContainText('Booster Loadout');
   await expect(drawer).toContainText('CrashØut NetwØrk account');
   await expect(drawer).toContainText('Telegram Notifications');
-  await expect(drawer.getByRole('link', { name: 'View tournament host license' })).toHaveAttribute('href', 'https://crashout.games/#shop/poker');
+  await expect(drawer.getByRole('link', { name: 'View tournament host license' })).toHaveAttribute('href', 'https://crashout.games/exchange/poker');
   await expect(drawer).toContainText('AshesToAshesAndBackAgain');
 
   await shot(page, 'internal-profile-desktop');

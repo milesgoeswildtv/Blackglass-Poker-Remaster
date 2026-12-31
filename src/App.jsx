@@ -79,7 +79,10 @@ function LiveApp(){
  if(night)return <RouteAccountGate key={night[1]}><PokerNightPage id={night[1]}/></RouteAccountGate>;
  if(route==='#/practice')return <RouteAccountGate><Practice onExit={exit}/></RouteAccountGate>;
  const match=route.match(/^#\/(table|tournament)\/([A-Z0-9]{6})(?:$|\?)/i);
- if(!match)return <Lobby key={route==='#/join'?'join':'home'} initialPanel={route==='#/join'?'join':''}/>;
+ if(!match){
+  const panel=route==='#/join'?'join':route==='#/tournaments'?'tournaments':'';
+  return <Lobby key={panel||'home'} initialPanel={panel}/>;
+ }
  const kind=match[1].toLowerCase(),code=match[2].toUpperCase();
  return <RouteAccountGate key={`${kind}:${code}`}>{kind==='table'?<Table code={code} onExit={exit} onDirectory={directory}/>
   :<TournamentRoute code={code} onExit={exit} renderTable={({token,session})=><Table code={code}
