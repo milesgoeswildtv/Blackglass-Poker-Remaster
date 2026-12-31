@@ -18,8 +18,8 @@ export async function lobbyRequest(path, options = {}) {
 }
 const post = body => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-function SignIn() {
-  return <a className="clubPrimary" href={networkSignIn()}>Log in through CrashØut NetwØrk <ClubArrow/></a>;
+function SignIn({ next } = {}) {
+  return <a className="clubPrimary" href={networkSignIn(next)}>Log in through CrashØut NetwØrk <ClubArrow/></a>;
 }
 function TierMark({ tier }) {
   return <span className="coinTierMark" data-tier={tier} aria-label={`${COIN_TIERS[tier]} tier`}>{COIN_TIERS[tier]}</span>;
@@ -273,7 +273,7 @@ export function Tournaments({ account, loading, draft, setDraft, pendingChange }
   const directory = useDirectory(!!account, 'tournament');
   const [host, setHost] = useState(false);
   if (loading) return <p role="status">Checking your NetwØrk session…</p>;
-  if (!account) return <SignIn/>;
+  if (!account) return <SignIn next="#/tournaments"/>;
   if (host && account.hostAccess) return <div className="clubForm coinPanel">
     <button className="clubTextAction" type="button" onClick={() => setHost(false)}>Back to tournaments</button>
     <CreateTournament {...{ account, draft, setDraft, pendingChange }}/>
@@ -287,7 +287,7 @@ export function Tournaments({ account, loading, draft, setDraft, pendingChange }
     </div>
     {account.hostAccess
       ? <button className="clubPrimary" type="button" onClick={() => setHost(true)}>Host tournament <ClubArrow/></button>
-      : <a className="clubPrimary" href={NETWORK_HOST_STORE}>{account.hostAccess === null ? 'Check host access' : 'Get host license'} <ClubArrow/></a>}
+      : <a className="clubPrimary" href={NETWORK_HOST_STORE}>{account.hostAccess === null ? 'Check host access' : 'Buy Tournament License'} <ClubArrow/></a>}
     <section className="coinDirectory" aria-label="Tournament registration"><h3>Upcoming tournaments</h3>
       <DirectoryState status={directory.status} empty={!events.length && 'No public tournaments are open for registration.'}>
         <ul>{events.map(event => <li key={event.code} className="coinEvent">

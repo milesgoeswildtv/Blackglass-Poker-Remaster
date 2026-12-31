@@ -1,5 +1,5 @@
 export const NETWORK_BASE = 'https://crashout.games';
-export const NETWORK_HOST_STORE = `${NETWORK_BASE}/#shop/poker`;
+export const NETWORK_HOST_STORE = `${NETWORK_BASE}/exchange/poker`;
 
 export function networkSignIn(next = '') {
   return '/api/auth/crashout/start' + (next ? `?next=${encodeURIComponent(next)}` : '');
