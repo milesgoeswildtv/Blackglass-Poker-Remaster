@@ -188,9 +188,9 @@ test('the authenticated lobby immediately lists funded creation and quotes only 
  const playChipRoom=await (await call('/api/tables',ownerCookie,limited)).json();
  assert.ok(playChipRoom.code);
  assert.deepEqual(await (await call('/api/tables',ownerCookie,limited)).json(),playChipRoom);
- const state=await (await call(`/api/tables/${playChipRoom.code}`,ownerCookie)).json();
- assert.equal(state.startingChips,2500);
- assert.equal(state.coinTable,undefined);
+ const lobbyState=await (await call(`/api/tables/${playChipRoom.code}`,ownerCookie)).json();
+ assert.equal(lobbyState.startingChips,2500);
+ assert.equal(lobbyState.coinTable,undefined);
  assert.equal(commands.length,processed);
  assert.ok(tables.get(playChipRoom.code).data.playChipCreation);
 });
