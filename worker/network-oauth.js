@@ -1,7 +1,11 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-const ISSUER = 'https://qcmfnkuyinhfdxnuvneb.supabase.co/auth/v1';
-const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`));
+const productionIssuer = 'https://qcmfnkuyinhfdxnuvneb.supabase.co/auth/v1';
+const keySets = new Map();
+function issuerKeys(issuer) {
+  if (!keySets.has(issuer)) keySets.set(issuer, createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`)));
+  return keySets.get(issuer);
+}
 const transactionCookie = '__Host-crashout-flow';
 const encoder = new TextEncoder();
 const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -35,6 +39,10 @@ export async function handleNetworkOAuth(req, env, options) {
   if (![startPath, callbackPath].includes(url.pathname)) return null;
   if (req.method !== 'GET') return networkJson({ error: 'Method not allowed.' }, 405);
 
+  const issuer = env.CRASHOUT_OIDC_ISSUER || productionIssuer;
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/auth\/v1$/.test(issuer)) {
+    return networkJson({ error: 'CrashØut Network sign-in is temporarily unavailable.' }, 503);
+  }
   const clientId = env.CRASHOUT_OIDC_CLIENT_ID;
   const clientSecret = env.CRASHOUT_OIDC_CLIENT_SECRET;
   if (!clientId || !clientSecret || !options.configured || callbackUri !== `${url.origin}${callbackPath}`) {
@@ -51,7 +59,7 @@ export async function handleNetworkOAuth(req, env, options) {
     const next = safeReturn(url.searchParams.get('next'));
     const flow = JSON.stringify({ state, nonce, verifier, next });
     const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier))));
-    const authorize = new URL(`${ISSUER}/oauth/authorize`);
+    const authorize = new URL(`${issuer}/oauth/authorize`);
     authorize.search = new URLSearchParams({
       client_id: clientId, response_type: 'code', redirect_uri: callbackUri,
       scope: 'openid', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
@@ -68,7 +76,7 @@ export async function handleNetworkOAuth(req, env, options) {
     if (url.searchParams.get('error') === 'access_denied') return fail('cancelled');
     const code = url.searchParams.get('code');
     if (!code || code.length > 2048) return fail('failed');
-    const response = await fetch(`${ISSUER}/oauth/token`, {
+    const response = await fetch(`${issuer}/oauth/token`, {
       method: 'POST',
       signal: AbortSignal.timeout(8000),
       headers: {
@@ -79,8 +87,8 @@ export async function handleNetworkOAuth(req, env, options) {
     });
     if (!response.ok) throw new Error(`Network token endpoint returned ${response.status}`);
     const tokens = await response.json();
-    const { payload } = await jwtVerify(tokens.id_token, jwks, {
-      issuer: ISSUER, audience: clientId, algorithms: ['ES256', 'RS256'],
+    const { payload } = await jwtVerify(tokens.id_token, issuerKeys(issuer), {
+      issuer, audience: clientId, algorithms: ['ES256', 'RS256'],
       requiredClaims: ['exp', 'iat', 'sub', 'nonce'], maxTokenAge: '10m', clockTolerance: 10,
     });
     if (payload.nonce !== flow.nonce || typeof payload.sub !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(payload.sub)) {
