@@ -14,21 +14,22 @@ import { assets } from './assets.js';
 import { accountIdentity } from './platform.js';
 import CinemaStage from './cinema/CinemaStage.jsx';
 import ClubDialog from './cinema/ClubDialog.jsx';
-import CreateTable, { defaultTable } from './cinema/CreateTable.jsx';
-import { BrowseTables, ClubSettings, JoinTable } from './cinema/ClubPanels.jsx';
+import { defaultTable } from './cinema/CreateTournament.jsx';
+import { CreateCoinTable, JoinTable, Tournaments } from './cinema/CoinLobby.jsx';
+import { ClubSettings } from './cinema/ClubPanels.jsx';
 import { cinemaPreferenceKey, loadCinema, normalizeCinema } from './cinema/preferences.js';
 import { useIntro } from './cinema/useIntro.js';
 
 const navigation = [
-  ['create', 'Create a table', 'Play with friends'],
-  ['join', 'Join table', 'Enter a code or invitation'],
-  ['browse', 'Browse tables', 'Find an open seat'],
+  ['create', 'Create a table', 'Choose your CØIN tier'],
+  ['join', 'Join table', 'Find a seat or enter an invite code'],
+  ['tournaments', 'Tournaments', 'Join an event or host your own'],
   ['settings', 'Settings', 'Audio and display']
 ];
 const panels = {
-  create: ['Create a table', 'Build the room.'],
-  join: ['Private invitations', 'Join table'],
-  browse: ['Table directory', 'Browse tables'],
+  create: ['Create a table', 'Choose your table.'],
+  join: ['Join table', 'Find an open seat.'],
+  tournaments: ['Tournaments', 'Tournament lobby.'],
   settings: ['', 'Settings']
 };
 const notificationOptions = [
@@ -45,13 +46,13 @@ function Stat({ label, value }) {
   return <div className="profileStat"><b>{Number(value || 0).toLocaleString()}</b><span>{label}</span></div>;
 }
 
-export default function Lobby() {
+export default function Lobby({ initialPanel = '' }) {
   const appearance = useAppearance();
   const audio = usePokerAudio();
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
-  const [panel, setPanel] = useState('');
+  const [panel, setPanel] = useState(initialPanel);
   const [draft, setDraft] = useState(defaultTable);
   const pending = useRef(false);
   const opener = useRef(null);
@@ -155,7 +156,7 @@ export default function Lobby() {
         <section className="cinemaWelcome" aria-labelledby="cinema-home-title">
           <div className="cinemaKicker"><span/> No-limit Hold’em</div>
           <h1 id="cinema-home-title">{account ? <>Pull up <br/>a chair.</> : <>Your table. <br/><em>Your mood.</em></>}</h1>
-          <p className="cinemaDescription">{account ? 'Find an open game or bring your people to the table.' : 'Play-chip poker with friends. Practice against bots or open a free table.'}</p>
+          <p className="cinemaDescription">{account ? 'Find an open game or bring your people to the table.' : 'Play-chip poker with friends. Practice against bots or choose a CØIN table.'}</p>
           <nav className="cinemaMenu" aria-label="Poker lobby">
             {navigation.map(([key, label, detail]) => <button key={key} type="button" data-poker-ui-sound="navigate"
               aria-label={label} aria-describedby={`cinema-menu-${key}`} aria-haspopup="dialog" aria-expanded={panel === key} onClick={event => openPanel(event, key)}>
@@ -188,10 +189,12 @@ export default function Lobby() {
     </div>
     {intro.playing && <><div className="cinemaIntroShade" aria-hidden="true"/>
       <button className="cinemaSkip" type="button" onClick={() => { intro.finish(); mark.current?.focus(); }}>Skip intro <ClubArrow/></button></>}
-    {panel && <ClubDialog key={panel} opener={opener.current} label={panels[panel][0]} title={panels[panel][1]} onClose={closePanel}>
-      {panel === 'create' && <CreateTable account={account} loading={authLoading} draft={draft} setDraft={setDraft} pendingChange={value => { pending.current = value; }}/>}
-      {panel === 'join' && <JoinTable/>}
-      {panel === 'browse' && <BrowseTables account={account} openCreate={() => setPanel('create')}/>}
+    {panel && <ClubDialog key={panel} opener={opener.current} label={panels[panel][0]} title={panels[panel][1]} onClose={() => { if (!pending.current && initialPanel) history.replaceState(null, '', location.pathname + location.search); closePanel(); }}
+      className={panel === 'join' ? 'coinJoinDialog' : ''}>
+      {panel === 'create' && <CreateCoinTable account={account} loading={authLoading} pendingChange={value => { pending.current = value; }}/>}
+      {panel === 'join' && <JoinTable account={account} loading={authLoading} pendingChange={value => { pending.current = value; }}/>}
+      {panel === 'tournaments' && <Tournaments account={account} loading={authLoading} draft={draft} setDraft={setDraft}
+        pendingChange={value => { pending.current = value; }}/>}
       {panel === 'settings' && <ClubSettings account={account} preferences={cinema} onUpdate={updateCinema}
         openAppearance={() => { closePanel(); appearance.open({ currentTarget: opener.current }); }}
         openAudio={() => { closePanel(); audio?.open('station', opener.current); }}

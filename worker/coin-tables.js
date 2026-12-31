@@ -1,29 +1,52 @@
-const tiers = new Set(['d', 'a', 'o']);
+import { COIN_TIERS } from '../shared/coin-tiers.js';
+
+const openingBlinds = { d: 1, a: 2, o: 10 };
+const defaultLevels = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+export function fundedTableConfig(tier, buyIn, env) {
+  if (!isCoinTier(tier) || !Number.isSafeInteger(buyIn) || buyIn < 1) throw new Error('Invalid CØIN table terms.');
+  const unit = Math.min(openingBlinds[tier], Math.max(1, Math.floor(buyIn / 40)));
+  const minutes = Number(env.CRASHOUT_COIN_BLIND_MINUTES ?? 10);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('CØIN blind timing is unavailable.');
+  const levels = env.CRASHOUT_COIN_BLIND_LEVELS?.split(',').map(Number) ?? defaultLevels;
+  if (levels.length < 2 || levels.length > 30 || levels[0] !== 1 ||
+      levels.some((level, index) => !Number.isSafeInteger(level) || level * unit * 2 > 100_000_000 ||
+        index > 0 && level <= levels[index - 1])) throw new Error('CØIN blind progression is unavailable.');
+  return { startingChips: buyIn, blindMinutes: minutes, blindStructure: levels.map(level => [unit * level, unit * level * 2]) };
+}
 const productionGateway = 'https://qcmfnkuyinhfdxnuvneb.supabase.co/functions/v1/network-game-events';
 
 export function isCoinTier(tier) {
-  return tiers.has(tier);
+  return Object.hasOwn(COIN_TIERS, tier);
 }
 
 async function callGateway(env, body) {
   const key = env.CRASHOUT_POKER_ADAPTER_KEY;
   if (!key || key.length < 32) throw new Error('CØIN tables are unavailable.');
-  const response = await fetch(env.CRASHOUT_COIN_GATEWAY || productionGateway, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-crashout-destination': 'poker',
-      'x-crashout-adapter-key': key,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
-  });
-  const result = await response.json();
+  let response, result;
+  try {
+    response = await fetch(env.CRASHOUT_COIN_GATEWAY || productionGateway, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-crashout-destination': 'poker',
+        'x-crashout-adapter-key': key,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    });
+    result = await response.json();
+  } catch {
+    throw Object.assign(new Error('The NetwØrk CØIN service is temporarily unavailable. Try again.'), { retryable: true });
+  }
   if (body.version === 1 && [400, 403, 409, 422].includes(response.status)) {
     console.warn('NetwØrk match event rejected', { type: body.type, status: response.status });
     return null;
   }
-  if (!response.ok) throw new Error(result.error || 'CØIN tables are temporarily unavailable.');
+  if (!response.ok) {
+    throw Object.assign(new Error(result.error || 'CØIN tables are temporarily unavailable.'), {
+      retryable: response.status === 429 || response.status >= 500,
+    });
+  }
   return result;
 }
 
@@ -32,7 +55,7 @@ export function coinTerms(env) {
 }
 
 // The command identity stays stable across Worker restarts and ambiguous network timeouts.
-async function commandId(fields) {
+export async function commandId(fields) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(fields))));
   bytes[6] = (bytes[6] & 15) | 128;
   bytes[8] = (bytes[8] & 63) | 128;
@@ -54,7 +77,7 @@ export function coinPlacements(players) {
 }
 
 export async function reportMatchResult(env, data) {
-  if (env.CRASHOUT_POKER_PROGRESS !== '1' || data.endedByHost || data.practice || data.tournamentCode ||
+  if (env.CRASHOUT_POKER_PROGRESS !== '1' || data.endedByHost || data.practice || data.playChipCreation || data.tournamentCode ||
       data.finishedAt - (data.startedAt ?? data.finishedAt) < 90_000 ||
       data.players.length < 2 || data.players.some(player => player.testBot || !player.coinIdentity)) return;
   // A complete engine finish order is required for both free and funded match facts.

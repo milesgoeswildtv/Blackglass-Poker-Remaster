@@ -76,26 +76,28 @@ const api = (env, path, cookie, body) => router.fetch(new Request(origin + path,
   body: body === undefined ? undefined : JSON.stringify(body)
 }), env);
 
-test('free Network players can create both listed and invite-link tables without querying the Store', async (t) => {
+test('legacy invite tables stay joinable by code and out of the public directory', async t => {
   const env = makeEnv();
   const hostCookie = await session(env, subject);
   const guestCookie = await session(env, another);
   const entitlement = t.mock.method(globalThis, 'fetch', () => { throw Error('Store offline'); });
   assert.equal((await api(env, '/api/tables', '', {})).status, 401);
-  const privateResponse = await api(env, '/api/tables', hostCookie, { listed: false, pokerNight: { id: 'untrusted' } });
-  assert.equal(privateResponse.status, 200);
-  const privateCode = (await privateResponse.json()).code;
-  const publicResponse = await api(env, '/api/tables', hostCookie, { listed: true });
-  const code = (await publicResponse.json()).code;
+  assert.equal((await api(env, '/api/tables', hostCookie, { startingChips: 2500 })).status, 400);
+  const code = 'LEGACY';
+  const existing = await env.TABLES.get(code).fetch('https://table/init', {
+    method: 'POST', body: JSON.stringify({ code, hostName: 'Legacy Host', accountId: `network:${subject}`, startingChips: 2500 })
+  });
+  assert.equal(existing.status, 200);
+  await env.GAME_REGISTRY.get('crashout-games').fetch('https://games.internal/record', {
+    method: 'POST', body: JSON.stringify({ code, kind: 'table', hostAccountId: `network:${subject}`, listed: false })
+  });
   const lobby = await (await api(env, '/api/hosted-games', guestCookie)).json();
-  assert.deepEqual(lobby.games.map(game => game.code), [code]);
-  assert.equal(lobby.games[0].seated, 1);
-  assert.equal('hostAccountId' in lobby.games[0], false);
-  for (const target of [privateCode, code]) {
-    const joined = await api(env, `/api/tables/${target}/join`, guestCookie, {});
-    assert.equal(joined.status, 200);
-    assert.ok((await joined.json()).token);
-  }
+  assert.deepEqual(lobby.games, []);
+  const entry = await (await api(env, `/api/tables/${code}/entry`, guestCookie)).json();
+  assert.equal(entry.table.code, code);
+  const joined = await api(env, `/api/tables/${code}/join`, guestCookie, {});
+  assert.equal(joined.status, 200);
+  assert.ok((await joined.json()).token);
   assert.equal(entitlement.mock.calls.length, 0);
 });
 
@@ -126,7 +128,7 @@ test('only the Network store entitlement can open tournaments, including after a
   assert.equal((await api(env, '/api/tournaments', hostCookie, {})).status, 403);
   online = false;
   assert.equal((await api(env, '/api/tournaments', hostCookie, {})).status, 503);
-  assert.equal((await api(env, '/api/tables', hostCookie, {})).status, 200);
+  assert.equal((await api(env, '/api/practice', hostCookie, {})).status, 200);
 });
 
 test('weekly PØker Nights reserve exact player seats, promote a waitlist, and keep recaps private', async (t) => {

@@ -26,7 +26,7 @@ nav,ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap
 a{display:block;color:#f5ba9e;background:#171819;border:1px solid #393a3b;border-radius:2px;padding:12px;text-decoration:none}
 a:focus-visible{outline:2px solid #ff9b77}
 </style><main><h1>P<span class="pokerBrandGlyph">Ø</span>ker design review</h1>
-<p>Open the public entrance to see the cinematic introduction. Signed-in review links use isolated account and table fixtures.</p>
+<p>Open the public entrance to see the cinematic introduction. Signed-in review links use isolated account, wallet, and table fixtures. Fixture actions cannot reserve CØIN or process payments.</p>
 <nav aria-label="Interactive review">
 <a href="/">Public entrance</a><a href="/?review=lobby">Signed-in lobby, directory, and Settings</a>
 <a href="/?review=room#/table/${code}">Room entry</a>
@@ -95,6 +95,11 @@ const server = await preview({
         if (url.pathname === '/api/telegram/config') return json(200, { enabled: false });
         if (!mode) return json(401, { error: 'Open a signed-in fixture from /review.' });
         if (url.pathname === '/api/hosted-games') return json(200, { games: reviewGames });
+        if (url.pathname === '/api/tables/coin-terms') return json(200, {
+          available: true, buy_ins: { d: 50, a: 250, o: 1500 }, min_players: 4, max_players: 8
+        });
+        if (url.pathname === '/api/coin-wallet') return json(200, { balance: 2000 });
+        if (url.pathname === `/api/tables/${code}/entry`) return json(200, { table: reviewGames[0] });
         const nights = reviewNights();
         if (url.pathname === '/api/poker-nights' && req.method === 'GET') return json(200, { nights });
         if (url.pathname === '/api/poker-nights/' + nights[0].id && req.method === 'GET') return json(200, { night: nights[0] });

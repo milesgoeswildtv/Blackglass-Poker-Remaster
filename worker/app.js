@@ -1,4 +1,4 @@
-import { coinCommand, coinPlacements, coinTerms, isCoinTier, reportMatchResult } from './coin-tables.js';
+import { coinCommand, coinPlacements, coinTerms, commandId, fundedTableConfig, isCoinTier, reportMatchResult } from './coin-tables.js';
 import { recordPlayerReturn } from './player-return.js';
 import { PRACTICE_BOTS, choosePracticeAction, practiceDecision } from './practice-coach.js';
 import { pokerNightJoinError, pokerNightStartError, recordCompletedPokerNight } from './poker-nights.js';
@@ -25,7 +25,6 @@ import{createThrowableEvent}from'./throwables.js';
 const CHAT_LIMIT=100,SPECTATOR_LIMIT=100,ACTION_LOG_LIMIT=80,CODE_RETRIES=8,MTT_BALANCE_POLL_MS=1000,MTT_SYNC_RETRY_BASE_MS=2000,MTT_SYNC_RETRY_MAX_MS=30000,TURN_REMINDER_AFTER_MS=18000,TURN_REMINDER_MIN_BUFFER_MS=5000,MTT_CONTROL_TYPES=new Set(['start','pause','resume','kick','end','addbot']);
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}})}
 function token(n=20){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<n;i++)s+=a[secureInt(a.length)];return s}
-function tableCode(){return token(6)}
 function cleanName(v){return String(v||'').trim().replace(/\s+/g,' ').slice(0,24)}
 function cleanMessage(v){return String(v||'').trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,280)}
 function cleanAvatarUrl(v){const s=String(v||'').trim();return /^https:\/\//i.test(s)?s.slice(0,2048):''}
@@ -36,7 +35,33 @@ export default{async fetch(req,env){const u=new URL(req.url);
  if(u.pathname==='/api/tables/coin-terms'&&req.method==='GET'){
   try{return json(await coinTerms(env))}catch{return json({available:false},503)}
  }
- if(u.pathname==='/api/health')return json({ok:true,name:'FULL TILT POKER',version:'0.44.0',realtime:'websocket-hibernation',engine:'mtt-idempotent-child-provisioning-safe-hand-boundary-table-moves-synchronized-lifecycle-global-blind-clock-explicit-host-end-strict-table-config-exact-showdown-awards',spectators:'read-only',chat:'realtime',presentation:'animated-table-fx-web-audio'});if(u.pathname==='/api/tables'&&req.method==='POST'){let body;try{body=await req.json()}catch{return json({error:'Invalid table configuration.'},400)}let normalized;try{normalized=normalizeTableConfig(body)}catch(e){return json({error:e.message},400)}body={...body,...normalized};for(let attempt=0;attempt<CODE_RETRIES;attempt++){const code=tableCode(),stub=env.TABLES.get(env.TABLES.idFromName(code)),response=await stub.fetch(new Request('https://table/init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...body,code})}));if(response.status!==409)return response}return json({error:'Could not allocate a unique table code. Try again.'},503)}const m=u.pathname.match(/^\/api\/tables\/([A-Z0-9]{6})\/(spectate|chat|recover|throwable)$/);if(m){const stub=env.TABLES.get(env.TABLES.idFromName(m[1]));return stub.fetch(new Request(`https://table/${m[2]}`,{method:req.method,headers:req.headers,body:req.method==='GET'?undefined:req.body,duplex:req.body?'half':undefined}))}return baseWorker.fetch(req,env)}};
+ if(u.pathname==='/api/health')return json({ok:true,name:'FULL TILT POKER',version:'0.44.0',realtime:'websocket-hibernation',engine:'mtt-idempotent-child-provisioning-safe-hand-boundary-table-moves-synchronized-lifecycle-global-blind-clock-explicit-host-end-strict-table-config-exact-showdown-awards',spectators:'read-only',chat:'realtime',presentation:'animated-table-fx-web-audio'});if(u.pathname==='/api/tables'&&req.method==='POST'){
+  const body=await req.json().catch(()=>null);
+  const playChip=body?.mode==='play-chip';
+  if((!playChip&&(!isCoinTier(body?.coinTier)||!Number.isSafeInteger(body.coinQuote)))||!body?.coinIdentity||
+     !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.requestId||''))
+   return json({error:'Select a CØIN tier and confirm the buy-in with your NetwØrk account.'},400);
+  if(playChip){
+   try{
+    if((await coinTerms(env)).available!==false)
+     return json({error:'Choose a CØIN tier to create a table.'},409);
+   }catch{
+    return json({error:'Table availability could not be verified. Try again.'},503);
+   }
+  }
+  const mode=playChip?'play-chip':'funded';
+  const creationId=await commandId(['create',body.coinIdentity,body.requestId,...(playChip?[mode]:[])]);
+  for(let attempt=0;attempt<CODE_RETRIES;attempt++){
+   const key=await commandId([creationId,attempt]);
+   const code=(Number.parseInt(key.replaceAll('-','').slice(0,12),16)%36**6).toString(36).padStart(6,'0').toUpperCase();
+   const stub=env.TABLES.get(env.TABLES.idFromName(code));
+   const response=await stub.fetch(new Request(`https://table/${mode}-init`,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({code,creationId,coinIdentity:body.coinIdentity,coinTier:body.coinTier,coinQuote:body.coinQuote,
+     accountId:body.accountId,hostName:body.hostName,avatarUrl:body.avatarUrl})}));
+   if(response.status!==409)return response;
+  }
+  return json({error:'Could not allocate a unique table code. Try again.'},503);
+ }const m=u.pathname.match(/^\/api\/tables\/([A-Z0-9]{6})\/(spectate|chat|recover|throwable)$/);if(m){const stub=env.TABLES.get(env.TABLES.idFromName(m[1]));return stub.fetch(new Request(`https://table/${m[2]}`,{method:req.method,headers:req.headers,body:req.method==='GET'?undefined:req.body,duplex:req.body?'half':undefined}))}return baseWorker.fetch(req,env)}};
 export class PokerTable extends BasePokerTable{
 constructor(state,env){super(state,env);this.throwableCooldowns=new Map();this.pokerNightJoinQueue=Promise.resolve()}
 async load(){await super.load();if(!this.data)return;this.data.createdAt??=null;this.data.startedAt??=null;this.data.finishedAt??=null;this.data.postgameEndsAt??=null;this.data.postgameExpiredAt??=null;this.data.spectators??=[];this.data.chat??=[];this.data.blindStructure??=DEFAULT_BLINDS.map(x=>[...x]);this.data.actionLog??=[];this.data.mttMoveNotices??={};this.data.accountStatsDirty??=false;this.data.mttBoundaryReportedSequence??=0;this.data.mttSyncFailureCount??=0;this.data.turnSerial??=0;this.data.turnReminderAt??=null;this.data.turnReminderSentSerial??=0;this.data.handReplay??=null;this.data.rabbitCandidate??=null;for(const p of this.data.players){p.accountId=String(p.accountId||'')||null;p.avatarUrl=cleanAvatarUrl(p.avatarUrl);p.sittingOut=!!p.sittingOut;p.timeBankMs=p.testBot?0:normalizeTimeBankMs(p.timeBankMs);p.stats??=botStats();p.stats.chipsWon??=0}}
@@ -64,7 +89,7 @@ networkMatchPending(){
  const d=this.data,c=d?.coinTable;
  if(c&&!c.finalized)return true;
  return this.env?.CRASHOUT_POKER_PROGRESS==='1'&&!d?.networkMatchReported&&
-   !d?.endedByHost&&!d?.practice&&!this.isMTT()&&
+   !d?.endedByHost&&!d?.practice&&!d?.playChipCreation&&!this.isMTT()&&
    Number.isFinite(d?.finishedAt)&&Date.now()-d.finishedAt<9*60*1000;
 }
 async finishCoinTable(){
@@ -182,7 +207,11 @@ async controlMTT(body){
 }
 async alarm(){await this.load();if(!this.data)return;const d=this.data;
  if(d.street==='finished'&&this.networkMatchPending()&&!await this.finishCoinTable())return;
- if(await this.expireCoinTable())return;if(!this.isMTT()&&d.street==='finished'&&d.postgameEndsAt){if(postgameExpired(d)){await this.expirePostgame();return}this.state.storage.setAlarm(Number(d.postgameEndsAt));return}if(this.isMTT()&&showdownExpired(d)){await this.finishMTTBoundary();return}let changed=false;if(showdownExpired(d)){d.phaseDeadline=null;this.newHand();changed=true}else if(this.handleTurnTimeout())changed=true;else await this.sendTurnReminderIfDue();if(!this.isMTT()&&this.tickBlinds())changed=true;this.driveTestBots();await this.save();if(d.street==='finished'&&!this.isMTT()){this.armPostgame();await this.save();await this.finishCoinTable();await this.syncGameRegistrySnapshot()}if(changed)this.broadcast()}
+ if(d.coinTable&&Date.now()>=Date.parse(d.coinTable.deadline)){
+  const expiration=this.pokerNightJoinQueue.then(()=>this.expireCoinTable());
+  this.pokerNightJoinQueue=expiration.catch(()=>{});
+  if(await expiration){await this.syncGameRegistrySnapshot();return}
+ }if(!this.isMTT()&&d.street==='finished'&&d.postgameEndsAt){if(postgameExpired(d)){await this.expirePostgame();return}this.state.storage.setAlarm(Number(d.postgameEndsAt));return}if(this.isMTT()&&showdownExpired(d)){await this.finishMTTBoundary();return}let changed=false;if(showdownExpired(d)){d.phaseDeadline=null;this.newHand();changed=true}else if(this.handleTurnTimeout())changed=true;else await this.sendTurnReminderIfDue();if(!this.isMTT()&&this.tickBlinds())changed=true;this.driveTestBots();await this.save();if(d.street==='finished'&&!this.isMTT()){this.armPostgame();await this.save();await this.finishCoinTable();await this.syncGameRegistrySnapshot()}if(changed)this.broadcast()}
 viewer(tokenValue){const player=this.data.players.find(p=>p.token===tokenValue);if(player)return{type:'player',id:player.id,name:player.name,token:player.token};const spectator=this.data.spectators?.find(s=>s.token===tokenValue);if(spectator)return{type:'spectator',id:spectator.id,name:spectator.name,token:spectator.token};return null}
 createThrowable(sender,targetId,throwableId,now=Date.now()){const event=createThrowableEvent({sender,players:this.data?.players||[],started:!!this.data?.started,street:this.data?.street||'',targetId,throwableId,lastThrownAt:this.throwableCooldowns.get(sender?.id)||0,now,eventId:token(10)});this.throwableCooldowns.set(event.senderId,event.at);return event}
 broadcastThrowable(event){for(const ws of this.state.getWebSockets()){try{ws.send(JSON.stringify({type:'throwable',event}))}catch{}}}
@@ -199,6 +228,7 @@ tickBlinds(){if(this.isMTT())return false;const before=this.data?.blindLevel??0,
 public(tokenValue){const state=super.public(tokenValue),viewer=this.viewer(tokenValue),viewerPlayer=viewer?.type==='player'?this.data.players.find(p=>p.id===viewer.id):null;state.handHistory=(state.handHistory||[]).map(h=>{const{replay,...rest}=h;return{...rest,replayAvailable:!!replay?.steps?.length}});if(state.lastResult){const{replay,...rest}=state.lastResult;state.lastResult={...rest,replayAvailable:!!replay?.steps?.length}}state.players=state.players.map(pub=>{const source=this.data.players.find(p=>p.id===pub.id);return source?{...pub,testBot:!!source.testBot,sittingOut:!!source.sittingOut,timeBankMs:normalizeTimeBankMs(source.timeBankMs,source.testBot?0:TIME_BANK_INITIAL_MS),avatarUrl:cleanAvatarUrl(source.avatarUrl)||null,cards:visibleCards({player:source,viewerToken:tokenValue,street:this.data.street,lastResult:this.data.lastResult})}:pub});return{...state,timeBankChunkMs:TIME_BANK_CHUNK_MS,timeBankInitialMs:TIME_BANK_INITIAL_MS,capacity:this.data.pokerNight||this.data.coinTable?8:9,
    ...(this.data.coinTable?{coinTable:{
      tier:this.data.coinTable.tier,buyIn:this.data.coinTable.buyIn,minPlayers:this.data.coinTable.minPlayers,
+     fundedPot:this.data.players.length*this.data.coinTable.buyIn,deadline:this.data.coinTable.deadline,
      finalized:this.data.coinTable.finalized,prizes:this.data.coinTable.prizes
    }}:{}),scheduledStartAt:this.data.pokerNight?.startAt||null,endedByHost:!!this.data.endedByHost,endedAt:this.data.endedAt||null,finishedAt:this.data.finishedAt||null,...postgameFields(this.data),viewer:viewer?{type:viewer.type,id:viewer.id,name:viewer.name}:null,handStrength:viewerPlayer?handStrengthLabel([...(viewerPlayer.cards||[]),...(this.data.board||[])]):'',livePots:livePots(this.data.players),spectatorCount:this.data.spectators?.length||0,chat:(this.data.chat||[]).slice(-CHAT_LIMIT),blindStructure:(this.data.blindStructure||DEFAULT_BLINDS).map(x=>[...x]),actionLog:(this.data.actionLog||[]).slice(-40),tournamentCode:this.data.tournamentCode||null,tournamentTableNumber:this.data.tournamentTableNumber||null,tournamentClock:this.data.tournamentClock||null,tournamentBreak:this.data.tournamentBreak||null,tournamentBreakSchedule:this.data.tournamentBreakSchedule||null,tournamentStatus:this.data.tournamentStatus||null,tableMove:this.data.mttMoveNotices?.[tokenValue]||null}}
 newHand(){const oldHand=this.data?.handNumber||0;if(this.data){this.data.rabbitCandidate=null;this.data.handReplay=null;this.data.actionLog=[];this.data.practiceReview=null}super.newHand();if(this.data?.handNumber!==oldHand){this.data.mttBoundaryReportedSequence=0;this.data.handReplay??=createHandReplay(this.data);const hasStart=(this.data.actionLog||[]).some(x=>x.type==='hand'&&Number(x.handNumber)===Number(this.data.handNumber));if(!hasStart){const text=`Hand #${this.data.handNumber} started • blinds ${this.data.smallBlind}/${this.data.bigBlind}${this.data.ante>0?` • BBA ${this.data.ante}`:''}`;this.logAction({type:'hand',text});this.captureReplay({type:'hand',text,potOverride:this.data?.street==='showdown'?this.data?.lastResult?.settledPot:null})}if(this.data.street==='showdown')this.syncShowdownHistory();if(this.data.street==='finished'){this.data.finishedAt??=Date.now();this.armPostgame(this.data.finishedAt)}this.driveTestBots()}}
@@ -227,25 +257,52 @@ async joinTable(req){if(this.data.street==='finished')return json({error:'This g
   if(!b.coinIdentity)return json({error:'Use your NetwØrk account to join this CØIN table.'},403);
   const seated=this.data.players.find(p=>p.coinIdentity===b.coinIdentity);
   if(seated)return json({code:this.data.code,token:seated.token});
-  if(this.data.started||this.data.players.length>=8||Date.now()>=Date.parse(table.deadline))
-    return json({error:'CØIN table admission is closed.'},409);
+  if(Date.now()>=Date.parse(table.deadline))return json({error:'This table has expired.'},410);
+  if(this.data.started)return json({error:'This table is already in progress.'},409);
+  if(this.data.players.length>=8)return json({error:'This table is full.'},409);
   const name=cleanName(b.name);
   if(!name||this.data.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))
     return json({error:'Choose a distinct display name before joining.'},409);
   if(b.coinQuote!==table.buyIn)return json({error:'Confirm the CØIN buy-in.'},409);
   try{await coinCommand(this.env,table.match,'reserve',{player:b.coinIdentity,quote:b.coinQuote})}
-  catch(error){return json({error:error.message},409)}
+  catch(error){return json({error:error.message},error.retryable?503:409)}
  }
  if(this.data.pokerNight){
   const seated=this.data.players.find(p=>p.accountId&&p.accountId===b.accountId);
   if(seated)return json({code:this.data.code,token:seated.token});
   const blocked=pokerNightJoinError(this.data.pokerNight,this.data.players,b.accountId);if(blocked)return json({error:blocked},409);
  }
- const beforeHumans=this.data?.players?.filter(p=>!p.testBot&&!p.eliminated).length||0,response=await super.fetch(req);
- if(!response.ok&&this.data.coinTable){
-  await coinCommand(this.env,this.data.coinTable.match,'withdraw',{player:b.coinIdentity}).catch(()=>{});
+ const d=this.data;
+ const beforeHumans=d.players.filter(p=>!p.testBot&&!p.eliminated).length;
+ let joined,response;
+ try{
+  response=await super.fetch(req,{seat:p=>{
+   joined=p;
+   p.coinIdentity=b.coinIdentity||null;
+   p.accountId=String(b.accountId||'')||null;
+   p.avatarUrl=cleanAvatarUrl(b.avatarUrl);
+   p.timeBankMs=normalizeTimeBankMs(p.timeBankMs);
+   p.stats.chipsWon??=0;
+  }});
+ }catch(error){
+  if(d.coinTable)this.data=null;
+  throw error;
  }
- if(response.ok&&this.data){const j=await response.clone().json().catch(()=>({})),p=this.data.players.find(x=>x.token===j.token);if(p){p.accountId=String(b.accountId||'')||null;p.coinIdentity=b.coinIdentity||null;p.avatarUrl=cleanAvatarUrl(b.avatarUrl);p.timeBankMs=normalizeTimeBankMs(p.timeBankMs);p.stats.chipsWon??=0;await this.save();this.broadcast();if(!this.isMTT()){const host=this.data.players.find(x=>x.host&&!x.testBot),humanCount=this.data.players.filter(x=>!x.testBot&&!x.eliminated).length;if(host?.accountId&&p.id!==host.id){const ready=beforeHumans<2&&humanCount>=2,event=ready?{id:`table-ready:${this.data.code}:${p.id}`,kind:'table-ready',code:this.data.code,playerCount:humanCount}:{id:`player-joined:${this.data.code}:${p.id}`,kind:'player-joined',code:this.data.code,playerName:p.name,playerCount:humanCount};await enqueueAccountNotification(this.env,host.accountId,event)}}}}return response}
+ if(!response.ok&&d.coinTable)
+  await coinCommand(this.env,d.coinTable.match,'withdraw',{player:b.coinIdentity}).catch(()=>{});
+ if(response.ok&&joined&&!this.isMTT()){
+  const host=d.players.find(p=>p.host&&!p.testBot);
+  const humanCount=d.players.filter(p=>!p.testBot&&!p.eliminated).length;
+  const minimum=d.coinTable?.minPlayers||2;
+  if(host?.accountId&&joined.id!==host.id){
+   const ready=beforeHumans<minimum&&humanCount>=minimum;
+   const event=ready?{id:`table-ready:${d.code}:${joined.id}`,kind:'table-ready',code:d.code,playerCount:humanCount}
+    :{id:`player-joined:${d.code}:${joined.id}`,kind:'player-joined',code:d.code,playerName:joined.name,playerCount:humanCount};
+   await enqueueAccountNotification(this.env,host.accountId,event);
+  }
+ }
+ return response;
+}
 async practiceSession(req){
  const seat=await req.json();
  if(this.data?.street==='finished'){
@@ -270,41 +327,93 @@ async practiceSession(req){
  }
  return json({token:host.token,practice:true});
 }
-async fetch(req){
- await this.load();const u=new URL(req.url);if(u.pathname==='/practice-session'&&req.method==='POST')return this.practiceSession(req);if(u.pathname==='/admin-summary'&&req.method==='GET')return this.data?json(this.adminSummary()):json({error:'Table not found.'},404);if(u.pathname==='/access-exists'&&req.method==='GET'){if(!this.data)return json({error:'Table not found.'},404);if(this.data.street==='finished')return json({error:'This game is complete and no longer accepts new access.',postgameEndsAt:this.data.postgameEndsAt||null},410);return json({ok:true,kind:'table',code:this.data.code,started:!!this.data.started})}if(!this.data&&u.pathname!=='/init'&&u.pathname!=='/mtt/provision')return json({error:'Table not found.'},404);if(this.data&&postgameExpired(this.data)&&u.pathname!=='/mtt/control'){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This game has closed. Return to the PØker lobby.',postgameExpired:true},410)}
- if(u.pathname==='/mtt/provision'&&req.method==='POST'){try{return json(await this.provisionMTT(await req.json()),201)}catch(e){return json({error:e.message},409)}}
- if(u.pathname==='/init'&&req.method==='POST'){const b=await req.clone().json();let structure;try{structure=normalizeBlindStructure(b.blindStructure)}catch(e){return json({error:e.message},400)}if(this.data?.pokerNight&&this.data.pokerNight.id===b.pokerNight?.id&&this.data.players[0]?.accountId===b.accountId)return json({code:this.data.code});let funding;
- if(b.coinTier){
-  if(this.data)return json({error:'Table already exists.'},409);
-  if(!isCoinTier(b.coinTier)||!b.coinIdentity||b.pokerNight||b.tournamentCode||!Number.isInteger(b.coinQuote))
-    return json({error:'A NetwØrk account and confirmed CØIN buy-in are required.'},400);
-  const match=crypto.randomUUID();
+async initializeTable(req,{funded=false,playChip=false}={}){
+ const b=await req.json();
+ let terms, config, match;
+ if(funded){
+  match=b.creationId;
+  if(this.data){
+   const existing=this.data.coinTable;
+   if(existing?.match!==match)return json({error:'Table already exists.'},409);
+   if(existing.tier!==b.coinTier||existing.buyIn!==b.coinQuote||existing.finalized||
+      this.data.street==='finished'||Date.now()>=Date.parse(existing.deadline))
+    return json({error:'This creation request has already been used.'},422);
+   const host=this.data.players.find(player=>player.host&&player.coinIdentity===b.coinIdentity);
+   return host?json({code:this.data.code,token:host.token}):json({error:'Table already exists.'},409);
+  }
+  if(!isCoinTier(b.coinTier)||!b.coinIdentity||!Number.isSafeInteger(b.coinQuote)||!match)
+   return json({error:'A NetwØrk account and confirmed CØIN buy-in are required.'},400);
   try{
-   const terms=await coinCommand(this.env,match,'open',{tier:b.coinTier});
+   terms=await coinCommand(this.env,match,'open',{tier:b.coinTier});
    if(terms.buy_in!==b.coinQuote)throw new Error('Buy-in changed. Reopen the table creator.');
+   config=fundedTableConfig(b.coinTier,terms.buy_in,this.env);
    await coinCommand(this.env,match,'reserve',{player:b.coinIdentity,quote:b.coinQuote});
-   funding={match,tier:b.coinTier,buyIn:terms.buy_in,minPlayers:terms.min_players,deadline:terms.deadline};
   }catch(error){
-   // Resolve ambiguous reservations immediately when possible. The recorded deadline
-   // remains the refund path if the Network is temporarily unreachable.
+   // A lost reserve response may already have committed. The same creation
+   // request replays the original receipt and never charges a second buy-in.
+   if(error.retryable)return json({error:error.message},503);
    await coinCommand(this.env,match,'cancel').catch(()=>{});
    return json({error:error.message},422);
   }
- }
- const response=await super.fetch(req);
- if(!response.ok&&funding)await coinCommand(this.env,funding.match,'cancel').catch(()=>{});
- if(response.ok&&this.data){
-  if(funding){
-   this.data.coinTable=funding;
-   await this.state.storage.setAlarm(Date.parse(funding.deadline));
+ }else{
+  if(playChip&&this.data){
+   if(this.data.playChipCreation!==b.creationId)return json({error:'Table already exists.'},409);
+   if(this.data.street==='finished')return json({error:'This creation request has already been used.'},422);
+   const host=this.data.players.find(player=>player.host&&player.accountId===b.accountId);
+   return host?json({code:this.data.code,token:host.token}):json({error:'Table already exists.'},409);
   }
-  this.data.blindStructure=structure;this.data.blindLevel=0;[this.data.smallBlind,this.data.bigBlind]=structure[0];this.data.minRaise=this.data.bigBlind;this.data.actionLog=[];this.data.endedByHost=false;this.data.endedAt=null;this.data.tournamentCode=String(b.tournamentCode||'').trim().toUpperCase()||null;this.data.tournamentTableNumber=this.data.tournamentCode?Math.max(1,Math.trunc(Number(b.tournamentTableNumber)||1)):null;this.data.tournamentClock=null;this.data.mttMoveNotices={};this.data.mttBoundaryReportedSequence=0;this.data.mttSyncFailureCount=0;this.data.accountStatsDirty=false;this.data.pokerNight=b.pokerNight||null;this.data.createdAt??=Date.now();this.data.startedAt??=null;this.data.finishedAt??=null;this.data.postgameEndsAt=null;this.data.postgameExpiredAt=null;for(const p of this.data.players){p.accountId=String(b.accountId||'')||null;p.coinIdentity=b.coinIdentity||null;p.avatarUrl=cleanAvatarUrl(b.avatarUrl);p.timeBankMs=p.testBot?0:normalizeTimeBankMs(p.timeBankMs);p.stats.chipsWon??=0;if(this.data.tournamentCode)p.host=false}await this.save()}return response}
+  if(this.data?.pokerNight&&this.data.pokerNight.id===b.pokerNight?.id&&this.data.players[0]?.accountId===b.accountId)
+   return json({code:this.data.code});
+  try{config={...normalizeTableConfig(b),blindStructure:normalizeBlindStructure(b.blindStructure)}}
+  catch(error){return json({error:error.message},400)}
+ }
+ const input=new Request('https://table/init',{method:'POST',body:JSON.stringify({...b,...config})});
+ const initialize=(data,host)=>{
+  if(terms){
+   data.coinTable={match,tier:b.coinTier,buyIn:terms.buy_in,minPlayers:terms.min_players,deadline:terms.deadline};
+   data.startingChips=host.chips=config.startingChips;
+  }
+  if(playChip)data.playChipCreation=b.creationId;
+  data.blindStructure=config.blindStructure;
+  [data.smallBlind,data.bigBlind]=config.blindStructure[0];
+  data.minRaise=data.bigBlind;
+  data.actionLog=[];
+  data.tournamentCode=String(b.tournamentCode||'').trim().toUpperCase()||null;
+  data.tournamentTableNumber=data.tournamentCode?Math.max(1,Math.trunc(Number(b.tournamentTableNumber)||1)):null;
+  data.pokerNight=b.pokerNight||null;
+  data.createdAt=Date.now();
+  host.accountId=String(b.accountId||'')||null;
+  host.coinIdentity=b.coinIdentity||null;
+  host.avatarUrl=cleanAvatarUrl(b.avatarUrl);
+  host.timeBankMs=normalizeTimeBankMs(host.timeBankMs);
+  host.stats.chipsWon??=0;
+  if(data.tournamentCode)host.host=false;
+ };
+ try{
+  if(terms)await this.state.storage.setAlarm(Date.parse(terms.deadline));
+  const response=await super.fetch(input,{initialize});
+  if(!response.ok&&terms)await coinCommand(this.env,match,'cancel').catch(()=>{});
+  return response;
+ }catch(error){
+  this.data=null; // A replay reloads any committed room before deciding whether to retry.
+  throw error;
+ }
+}
+async fetch(req){
+ await this.load();const u=new URL(req.url);if(u.pathname==='/practice-session'&&req.method==='POST')return this.practiceSession(req);if(u.pathname==='/admin-summary'&&req.method==='GET')return this.data?json(this.adminSummary()):json({error:'Table not found.'},404);if(u.pathname==='/access-exists'&&req.method==='GET'){if(!this.data)return json({error:'Table not found.'},404);if(this.data.street==='finished')return json({error:'This game is complete and no longer accepts new access.',postgameEndsAt:this.data.postgameEndsAt||null},410);return json({ok:true,kind:'table',code:this.data.code,started:!!this.data.started})}if(!this.data&&u.pathname!=='/init'&&u.pathname!=='/funded-init'&&u.pathname!=='/play-chip-init'&&u.pathname!=='/mtt/provision')return json({error:'Table not found.'},404);if(this.data&&postgameExpired(this.data)&&u.pathname!=='/mtt/control'){if(!this.data.postgameExpiredAt)await this.expirePostgame();return json({error:'This game has closed. Return to the PØker lobby.',postgameExpired:true},410)}
+ if(u.pathname==='/mtt/provision'&&req.method==='POST'){try{return json(await this.provisionMTT(await req.json()),201)}catch(e){return json({error:e.message},409)}}
+ if(['/funded-init','/play-chip-init'].includes(u.pathname)&&req.method==='POST'){
+  const pending=this.pokerNightJoinQueue.then(async()=>{await this.load();return this.initializeTable(req,{funded:u.pathname==='/funded-init',playChip:u.pathname==='/play-chip-init'})});
+  this.pokerNightJoinQueue=pending.catch(()=>{});
+  return pending;
+ }
+ if(u.pathname==='/init'&&req.method==='POST')return this.initializeTable(req);
  if(u.pathname==='/recover'&&req.method==='POST'){const b=await req.json().catch(()=>({})),accountId=String(b.accountId||'');if(!accountId)return json({error:'Account id required.'},400);const p=this.data.players.find(x=>!x.testBot&&x.accountId===accountId);if(!p)return json({error:'No player seat is linked to this account.'},404);return json({code:this.data.code,token:p.token,playerId:p.id,host:!!p.host,finished:this.data.street==='finished'})}
  if(u.pathname==='/admin-control'&&req.method==='POST'){if(this.isMTT())return json({error:'Tournament child tables are controlled by the tournament coordinator.'},403);const b=await req.json().catch(()=>({})),action=String(b.action||'').toLowerCase(),host=this.data.players.find(p=>p.host&&!p.testBot);if(!host)return json({error:'Host seat unavailable.'},409);try{if(action==='pause')this.pause(host);else if(action==='resume')this.resume(host);else if(action==='end'){endTournamentState(this.data);this.clearTurnClock();this.armPostgame(this.data.endedAt);this.logAction({type:'admin-end',text:'Game ended by Crashout owner console.'})}else return json({error:'Action must be pause, resume, or end.'},400);await this.save();if(action==='end'){await this.finishCoinTable();await this.syncGameRegistrySnapshot()}this.broadcast();return json(this.adminSummary())}catch(e){return json({error:e.message},409)}}
  if(u.pathname==='/mtt/control'&&req.method==='POST'){if(!this.isMTT())return json({error:'Not a tournament child table.'},403);try{return json(await this.controlMTT(await req.json()))}catch(e){return json({error:e.message},400)}}
  if(u.pathname==='/join'&&req.method==='POST'){
   if(!this.data.pokerNight&&!this.data.coinTable)return this.joinTable(req);
-  const joining=this.pokerNightJoinQueue.then(()=>this.joinTable(req));
+  const joining=this.pokerNightJoinQueue.then(async()=>{await this.load();return this.joinTable(req)});
   this.pokerNightJoinQueue=joining.catch(()=>{});
   return joining
  }
@@ -321,6 +430,7 @@ async fetch(req){
      return json({error:'This seat cannot perform that action.'},403);
    const pending=this.pokerNightJoinQueue.then(async()=>{
     if(d.started||d.street!=='waiting')return json({error:'This table has already started or closed.'},409);
+    if(Date.now()>=Date.parse(c.deadline))return json({error:'This table has expired.'},410);
     if(!d.players.includes(caller))return json({error:'The funded seat is closed.'},409);
     try{
      if(b.type==='start'){
@@ -338,6 +448,7 @@ async fetch(req){
       this.armPostgame(d.endedAt);
      }
      await this.save();
+     if(b.type==='cancelCoin')await this.syncGameRegistrySnapshot();
      if(b.type==='cancelCoin'&&!await this.finishCoinTable())return json({error:'Refund pending. Check back shortly.'},503);
      this.broadcast();
      return json(this.public(b.token));

@@ -1,3 +1,5 @@
+import { resolveAccountId } from './account-links.js';
+import { pokerNetworkAccount } from './network-host-access.js';
 import{authenticatedIdentity}from'./auth.js';
 import{isTerminalGameStatus}from'./game-registry.js';
 import{MTT_MAX_PLAYERS}from'./mtt.js';
@@ -70,22 +72,65 @@ export async function handleAccessApi(req,env){
  }catch(error){return json({error:error.message},error.status||400)}
 }
 
+function directoryGame(kind,code,details,accountId){
+ const capacity=kind==='table'?(details.capacity||9):MTT_MAX_PLAYERS;
+ const seated=Math.max(0,Number(details.playerCount??details.players?.length)||0);
+ const status=details.status==='lobby'?(seated>=capacity?'full':'seating'):'in-progress';
+ const own=details.hostAccountId===accountId||details.players?.some(player=>player.accountId===accountId);
+ return {kind,code,host:details.hostName||'Host',seated,capacity,status,own:!!own,
+  ...(details.coinTable?{tier:details.coinTable.tier,buyIn:details.coinTable.buyIn,
+   startingChips:details.startingChips,fundedPot:details.coinTable.fundedPot}: {})};
+}
+
 export async function hostedLobby(req,env){
- if(!await authenticatedIdentity(req,env))return json({error:'Sign in through CrashØut NetwØrk to join a game.'},401);
+ const identity=await authenticatedIdentity(req,env);
+ if(!identity)return json({error:'Sign in through CrashØut NetwØrk to join a game.'},401);
  try{
+  const accountId=await resolveAccountId(env,identity.id);
   const {games}=await callGameRegistry(env,'/list',{method:'GET'});
-  const candidates=(games||[]).filter(game=>game.listed&&game.status==='lobby').slice(0,40);
-  const open=await Promise.all(candidates.map(async game=>{
+  const kind=new URL(req.url).searchParams.get('kind');
+  const active=(games||[]).filter(game=>!isTerminalGameStatus(game.status)&&(!kind||kind===game.kind));
+  const own=active.filter(game=>game.hostAccountId===accountId);
+  const candidates=[...own,...active.filter(game=>game.listed&&game.hostAccountId!==accountId)].slice(0,40);
+  const inspected=await Promise.all(candidates.map(async game=>{
    try{
     const details=await adminGameSummary(env,game.kind,game.code);
-    const capacity=game.kind==='table'?(details.capacity||9):MTT_MAX_PLAYERS;
-    const seated=Math.max(0,Number(details.playerCount??details.players?.length)||0);
-    if(details.status!=='lobby'||details.registrationOpen===false||seated>=capacity)return null;
-    return {kind:game.kind,code:game.code,host:details.hostName||game.hostName||'Host',seated,capacity};
+    if(isTerminalGameStatus(details.status)||details.coinTable?.deadline&&Date.parse(details.coinTable.deadline)<=Date.now())return null;
+    const item=directoryGame(game.kind,game.code,details,accountId);
+    if(!game.listed&&!item.own)return null;
+    if(game.kind==='tournament'&&details.registrationOpen===false&&!item.own)return null;
+    return item;
    }catch{return null}
   }));
-  return json({games:open.filter(Boolean)});
+  return json({games:inspected.filter(Boolean)});
  }catch{return json({error:'Hosted games could not be loaded.'},503)}
+}
+
+async function memberBalance(env,identity){
+ if(identity.provider!=='network')throw Object.assign(Error('A NetwØrk account is required.'),{status:403});
+ const wallet=await pokerNetworkAccount(env,identity.providerId,true);
+ if(!Number.isSafeInteger(wallet.coin_balance)||wallet.coin_balance<0)throw Error('CØIN balance is unavailable.');
+ return wallet.coin_balance;
+}
+
+export async function coinLobby(req,env,code){
+ const identity=await authenticatedIdentity(req,env);
+ if(!identity)return json({error:'Sign in through CrashØut NetwØrk to continue.'},401);
+ try{
+  if(!code)return json({balance:await memberBalance(env,identity)});
+  const accountId=await resolveAccountId(env,identity.id);
+  const details=await adminGameSummary(env,'table',code);
+  if(isTerminalGameStatus(details.status)||details.coinTable?.deadline&&Date.parse(details.coinTable.deadline)<=Date.now())
+   return json({error:'This table has closed or expired.'},410);
+  const table=directoryGame('table',code,details,accountId);
+  if(table.own||!table.tier)return json({table});
+  if(table.status==='full')return json({error:'This table is full.'},409);
+  if(table.status!=='seating')return json({error:'This table is already in progress.'},409);
+  return json({table,balance:await memberBalance(env,identity)});
+ }catch(error){
+  const status=error.status||503;
+  return json({error:status===404?'No table was found for that invitation.':status===403?error.message:'The table or CØIN wallet is temporarily unavailable.'},status);
+ }
 }
 
 export async function finalizeHostedGame(env,gated,response){
@@ -93,7 +138,10 @@ export async function finalizeHostedGame(env,gated,response){
  if(!response.ok)return response;
  const body=await response.clone().json().catch(()=>({}));
  const code=cleanCode(body.code);
- if(code)await recordGame(env,{kind:gated.hostKind,code,hostAccountId:gated.canonicalId,
-  hostName:gated.identity.displayName,listed:gated.listed});
+ if(code){
+  const published=await recordGame(env,{kind:gated.hostKind,code,hostAccountId:gated.canonicalId,
+   hostName:gated.identity.displayName,listed:gated.listed});
+  if(!published&&gated.hostKind==='table')return json({error:'The directory is temporarily unavailable. Retry to publish your reserved table.'},503);
+ }
  return response;
 }

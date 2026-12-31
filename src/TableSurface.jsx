@@ -227,7 +227,9 @@ export function TableHUD({
         ? <div className="ftp3Watching">Game complete</div>
         : me?.host
           ? <div className="ftp3PregameControls">
-              <button type="button" className="ftp3Start" onClick={() => onAction('start')}>Start Game</button>
+              <button type="button" className="ftp3Start"
+                disabled={!!state.coinTable && state.players.length < state.coinTable.minPlayers}
+                onClick={() => onAction('start')}>Start Game</button>
               {showTestBot && <button type="button" className="ftp3OwnerBotControl" onClick={() => onAction('addbot')}>+ Test Bot</button>}
             </div>
           : <div className="ftp3Watching">Waiting for the host to start</div>)}

@@ -11,7 +11,7 @@ export const reviewAccount = {
   account: { stats: {}, links: {} },
   testBotToolsEnabled: false
 };
-export const reviewGames = [{ code, kind: 'table', host: 'Nova', seated: 7, capacity: 9 }];
+export const reviewGames = [{ code, kind: 'table', host: 'Nova', seated: 7, capacity: 9, status: 'seating' }];
 export function reviewNights(now = Date.now()) {
   const friday = new Date(now);
   const daysAhead = (5 - friday.getUTCDay() + 7) % 7 || 7;

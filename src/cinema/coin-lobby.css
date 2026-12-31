@@ -1,0 +1,75 @@
+html[data-poker-skin] .clubDialog.coinJoinDialog { width: min(710px, calc(100% - 24px)); }
+
+.coinPanel h3, .coinPanel p { margin: 0; }
+.coinPanel h3 { font-size: 1rem; }
+.coinPanel > .clubPrimary { width: 100%; }
+
+.coinTierGrid, .coinMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.coinTierGrid > button, .coinMetrics > div, .coinFeature, .coinDirectoryRow, .coinEvent {
+  border: 1px solid var(--club-edge, #414144);
+  background: #1a1b1d;
+  border-radius: 4px;
+  min-width: 0;
+}
+.coinTierGrid > button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  padding: clamp(7px, 2vw, 14px);
+  color: var(--club-bone);
+  font: inherit;
+}
+.coinTierGrid > button[aria-pressed="true"] {
+  border-color: var(--tier);
+  background: color-mix(in srgb, #1a1b1d 94%, var(--tier));
+}
+.coinTierGrid > button > span { display: flex; align-items: center; gap: 5px; color: var(--tier); font-size: .7rem; font-weight: 700; }
+[data-tier="d"] { --tier: #c2b1db; }
+[data-tier="a"] { --tier: #e0b48a; }
+[data-tier="o"] { --tier: #bada85; }
+.coinTierMark {
+  display: inline-grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--tier);
+  font-weight: 750;
+}
+.coinMetrics { margin: 0; }
+.coinMetrics > div { padding: 8px 10px; }
+.coinMetrics dd { margin: 3px 0 0; font-weight: 700; }
+.coinMetrics dt, .coinPanel small, .coinPanelFooter > span {
+  color: var(--club-silver, #c9c3bd);
+  font-size: .8rem;
+}
+.coinPanelFooter, .coinFeature, .coinEvent { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.coinFeature, .coinEvent { padding: 12px; }
+.coinFeature > div { min-width: 0; flex: 1; }
+.coinDirectory ul { display: grid; gap: 6px; list-style: none; padding: 0; margin: 8px 0 0; }
+.coinDirectoryRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 10px; }
+.coinDirectoryName { display: flex; align-items: center; gap: 8px; }
+.coinDirectoryName > div { min-width: 0; }
+.coinDirectory :is(b,h3) { overflow-wrap: anywhere; }
+.coinDirectory small { display: block; }
+.coinInvite { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.coinInvite input { min-width: 0; width: 100%; }
+.coinDirectory :is(a,button) { min-height: 44px; }
+.pregameRoom:has(.coinStaging) { flex-wrap: wrap; }
+.coinStaging { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-size: .78rem; }
+.coinStaging button { pointer-events: auto; min-height: 32px; font-size: inherit; }
+.coinDirectEntry { margin-block: 12px; }
+
+@media (max-width: 480px) {
+  .coinPanelFooter { flex-direction: column; align-items: stretch; }
+  .coinDirectoryRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .coinDirectoryName { grid-column: 1 / -1; }
+  .coinDirectoryRow > :is(a, button) { grid-column: 1 / -1; }
+  .coinInvite { grid-template-columns: minmax(0, 1fr); }
+  .coinMetrics > div { padding: 7px; }
+  .coinTierGrid strong, .coinMetrics dd { font-size: .84rem; }
+}
+
+html[data-poker-skin] .clubDialog .coinPanel button:focus-visible { outline-color: #ffad8a !important; }
