@@ -1,13 +1,16 @@
 import test from'node:test';
 import assert from'node:assert/strict';
 import{AccessRegistry}from'../worker/access-registry.js';
+import router from '../worker/router.js';
+import { PokerTable } from '../worker/app.js';
+import { GameRegistry } from '../worker/game-registry.js';
 import{PlayerAccount}from'../worker/player-account.js';
 import{accountRequest}from'../worker/account-links.js';
 import{gatePokerRequest}from'../worker/auth.js';
 import{finalizeHostedGame,handleAccessApi}from'../worker/access.js';
 
 const enc=new TextEncoder();
-class MemoryStorage{constructor(){this.map=new Map()}async get(k){return this.map.get(k)}async put(k,v){this.map.set(k,v)}async delete(k){this.map.delete(k)}}
+class MemoryStorage{constructor(){this.map=new Map()}async get(k){return this.map.get(k)}async put(k,v){this.map.set(k,v)}async delete(k){this.map.delete(k)}async setAlarm(){}async list({prefix}){return new Map([...this.map].filter(([key])=>key.startsWith(prefix)))}}
 function state(){return{storage:new MemoryStorage()}}
 class AccountNamespace{
  constructor(){this.rows=new Map()}
@@ -50,7 +53,7 @@ test('invite grants are account-bound and do not grant hosting',async()=>{
  assert.equal(allowed.allowed,true);assert.equal(denied.allowed,false);assert.equal(profile.account.access.canHost,false);assert.equal(profile.account.access.latestInvite.code,'ABC123');
 });
 
-test('Network players can enter both games free, while the pass gates tournament creation',async()=>{
+test('Network players do not need a host pass for standard tables or tournament registration',async()=>{
  const ns=new AccountNamespace(),secret='access-gate-secret',env={ACCOUNTS:ns,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'a'.repeat(32)};
  await accountRequest(env,guest,'/sync');
  const c=await cookie(guest,secret),originalFetch=globalThis.fetch;
@@ -126,4 +129,54 @@ test('retired invite and host-key endpoints stay closed on the hosted site',asyn
  for(const path of ['/api/access/key/prepare','/api/access/key/redeem','/api/access/invite/validate','/api/access/invite/claim']){
   assert.equal((await handleAccessApi(post('https://crashout.test'+path,{}),{LOCAL_AUTH_FIXTURES:'true'})).status,404);
  }
+});
+
+test('the authenticated lobby immediately lists funded creation and quotes only the signed-in wallet', async t => {
+ const secret='coin-lobby-fixture', accounts=new AccountNamespace(), tables=new Map();
+ const env={ACCOUNTS:accounts,AUTH_SECRET:secret,CRASHOUT_POKER_ADAPTER_KEY:'fixture-key-for-local-coin-lobby-tests'};
+ const gameRegistry=new GameRegistry(state(),env);
+ env.GAME_REGISTRY={idFromName:name=>name,get:()=>gameRegistry};
+ env.TABLES={idFromName:name=>name,get:code=>{
+  if(!tables.has(code))tables.set(code,new PokerTable({...state(),getWebSockets:()=>[]},env));
+  return tables.get(code);
+ }};
+ const opponent={...guest,id:'network:opponent',providerId:'opponent',displayName:'Opponent'};
+ const owner={...guest,id:'network:creator',providerId:'creator',displayName:'Creator'};
+ await Promise.all([accountRequest(env,owner,'/sync'),accountRequest(env,opponent,'/sync')]);
+ const commands=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const input=JSON.parse(options.body);
+  if(String(url).endsWith('poker-host-access')){
+   assert.equal(input.user_id,'opponent');
+   assert.equal(input.include_coin,true);
+   return Response.json({host_access:false,coin_balance:800});
+  }
+  commands.push(input.command);
+  return Response.json({buy_in:250,min_players:4,deadline:new Date(Date.now()+1800000).toISOString()});
+ });
+ const ownerCookie=await cookie(owner,secret);
+ const opponentCookie=await cookie(opponent,secret);
+ function call(path,session,body){
+  return router.fetch(new Request('https://crashout.test'+path,{method:body?'POST':'GET',
+   headers:{cookie:session,'content-type':'application/json'},body:body&&JSON.stringify(body)}),env,{});
+ }
+ const body={coinTier:'a',coinQuote:250,requestId:crypto.randomUUID(),listed:false,coinIdentity:'fake'};
+ const created=await call('/api/tables',ownerCookie,body);
+ assert.equal(created.status,200);
+ const room=await created.json();
+ assert.equal(commands.find(command=>command.action==='reserve').player,owner.id);
+ assert.deepEqual(await (await call('/api/tables',ownerCookie,body)).json(),room);
+ assert.equal(commands.filter(command=>command.action==='reserve').length,1);
+ const {games}=await (await call('/api/hosted-games?kind=table',opponentCookie)).json();
+ assert.deepEqual(games,[{kind:'table',code:room.code,host:'Creator',seated:1,capacity:8,
+  status:'seating',own:false,tier:'a',buyIn:250,startingChips:250,fundedPot:250}]);
+ const {table,balance}=await (await call(`/api/tables/${room.code}/entry?user_id=creator`,opponentCookie)).json();
+ assert.deepEqual(table,games[0]);
+ assert.equal(balance,800);
+ assert.equal((await call('/api/tables/BAD000/entry',opponentCookie)).status,404);
+ assert.equal((await call(`/api/tables/${room.code}/entry`,'')).status,401);
+ assert.equal((await call(`/api/tables/${room.code}/join`,opponentCookie,{coinQuote:250})).status,200);
+ const returned=await (await call(`/api/tables/${room.code}/entry`,opponentCookie)).json();
+ assert.equal(returned.table.own,true);
+ assert.equal(returned.table.seated,2);
 });

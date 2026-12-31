@@ -54,9 +54,12 @@ async function mockApis(page, displayName = 'Miles QA') {
     if (path === '/api/auth/me') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(accountFixture(displayName)) });
     }
+    if (path === '/api/tables/coin-terms') return route.fulfill({ json: { available: true, buy_ins: { d: 50, a: 250, o: 1500 }, min_players: 4 } });
+    if (path === '/api/coin-wallet') return route.fulfill({ json: { balance: 2000 } });
+    if (/^\/api\/tables\/[A-Z0-9]{6}\/entry$/.test(path)) return route.fulfill({ json: { table: { status: 'seating' } } });
     if (path === '/api/poker-nights') return route.fulfill({ json: { nights: [] } });
     if(path==='/api/hosted-games'){
-      return route.fulfill({json:{games:[{kind:'table',code:'NEW123',host:'QA Host',seated:1,capacity:9}]}});
+      return route.fulfill({json:{games:[{kind:'table',code:'NEW123',host:'QA Host',seated:1,capacity:9,status:'seating'}]}});
     }
     if(path==='/api/tables/NEW123/recover'){
       return route.fulfill({status:404,json:{error:'No prior seat'}});
@@ -107,34 +110,25 @@ test.beforeEach(async () => {
 
 test('hosted room uses the existing seat action without claiming an invite', async ({page})=>{
   const observed=await openHome(page);
-  await page.getByRole('button',{name:'Browse tables'}).click();
-  await page.getByRole('link',{name:/QA Host/}).click();
+  await page.getByRole('button',{name:'Join table'}).click();
+  await page.getByRole('button',{name:'Join',exact:true}).click();
   await page.getByRole('button',{name:'Take a Seat',exact:true}).click();
   await expect(page.getByText('QA stop after join wiring check')).toBeVisible();
   expect(observed.some(request=>request.path==='/api/tables/NEW123/join')).toBe(true);
   expect(observed.some(request=>request.path.includes('/api/access/'))).toBe(false);
 });
 
-test('Create retains presets, custom fields, toggles and both create action payload paths', async ({ page }) => {
+test('licensed tournament hosting retains the original presets and custom configuration', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 820 });
   const observed = await openHome(page);
-  await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
-
-  const dialog = page.getByRole('dialog', { name: /Build the room/i });
-  await expect(dialog).toBeVisible();
+  await page.getByRole('button', { name: 'Tournaments' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tournament lobby.' });
+  await dialog.getByRole('button', { name: 'Host tournament' }).click();
   await expect(dialog.getByRole('button', { name: /^2,500$/ })).toBeVisible();
   await expect(dialog.getByRole('button', { name: /^10m$/ })).toBeVisible();
-
-  const inputs = dialog.locator('input');
-  await inputs.nth(0).fill('7777');
-  await inputs.nth(1).fill('12');
-
-  await dialog.getByRole('checkbox', { name: /List this table/ }).check();
-  await dialog.getByRole('button', { name: /QUICK TABLE/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/tables' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12') && x.body.includes('"listed":true'))).toBeTruthy();
-  await expect(dialog.getByRole('alert')).toHaveText('BLACKGLASS QA stop after wiring check');
-
-  await dialog.getByText('Multi-table tournament', { exact: true }).click();
+  await dialog.getByLabel('Custom stack').fill('7777');
+  await dialog.getByLabel('Custom minutes').fill('12');
+  await dialog.getByRole('checkbox', { name: /List this tournament/ }).uncheck();
   await dialog.getByRole('checkbox', { name: 'Big blind ante' }).check();
   const breaks = dialog.getByRole('checkbox', { name: /Scheduled breaks/ });
   await breaks.uncheck();
@@ -194,7 +188,7 @@ test('Engine Why/Audit local-state navigation and close semantics survive', asyn
 
 for (const [surface, open] of [
   ['create', async page => page.getByRole('button', { name: /CREATE A TABLE/i }).click()],
-  ['hosted-games', async page => { await page.getByRole('button',{name:'Browse tables'}).click(); await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible(); }],
+  ['hosted-games', async page => { await page.getByRole('button',{name:'Join table'}).click(); await expect(page.getByRole('button',{name:'Join',exact:true})).toBeVisible(); }],
   ['profile', async page => page.getByRole('button', { name: /Open player profile/i }).click()],
   ['engine', async page => page.getByRole('button', { name: /ENGINE \+ FAIRNESS/i }).click()]
 ]) {
@@ -212,7 +206,7 @@ test('Create remains usable under independent short-height pressure', async ({ p
   await page.setViewportSize({ width: 1100, height: 600 });
   await openHome(page);
   await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
-  const dialog = page.getByRole('dialog', { name: /Build the room/i });
+  const dialog = page.getByRole('dialog', { name: /Choose your table/i });
   await expect(dialog).toBeVisible();
   await shot(page, 'internal-create-short-height');
 });
@@ -220,8 +214,8 @@ test('Create remains usable under independent short-height pressure', async ({ p
 test('focus-visible survives on converged internal controls', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await openHome(page);
-  await page.getByRole('button',{name:'Browse tables'}).click();
-  const input = page.getByRole('link',{name:/QA Host/});
+  await page.getByRole('button',{name:'Join table'}).click();
+  const input = page.getByRole('button',{name:'Join',exact:true});
   await page.keyboard.press('Tab');
   await input.focus();
   await expect(input).toBeFocused();
@@ -254,13 +248,13 @@ function overlaps(a, b, gap = 0) {
 
 test('the hosted directory links remain usable on desktop and portrait',async({page})=>{
   await openHome(page);
-  await page.getByRole('button',{name:'Browse tables'}).click();
+  await page.getByRole('button',{name:'Join table'}).click();
   for(const viewport of [{width:1100,height:760},{width:390,height:844}]){
     await page.setViewportSize(viewport);
-    const link=page.getByRole('link',{name:/QA Host/});
+    const link=page.getByRole('button',{name:'Join',exact:true});
     await expect(link).toBeVisible();
     const box=await rect(link);
-    expect(box.width).toBeGreaterThan(155);
+    expect(box.width).toBeGreaterThan(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
 });
@@ -269,8 +263,8 @@ test('Create compact title does not collide with the close control', async ({ pa
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page);
   await page.getByRole('button', { name: /CREATE A TABLE/i }).click();
-  const dialog = page.getByRole('dialog', { name: /Build the room/i });
-  const title = await rect(dialog.getByRole('heading', { name: 'Build the room.' }));
+  const dialog = page.getByRole('dialog', { name: /Choose your table/i });
+  const title = await rect(dialog.getByRole('heading', { name: 'Choose your table.' }));
   const close = await rect(dialog.getByLabel('Close panel'));
   expect(overlaps(title, close, 6)).toBeFalsy();
 });
@@ -311,8 +305,8 @@ for (const [width, height] of [[1440, 900], [390, 844], [320, 740]]) {
       return route.fulfill({ json: route.request().url().includes(testNightId) ? { night: row() } : { nights: [row()] } });
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Browse tables' }).click();
-    await page.getByRole('button', { name: 'PØker Nights' }).click();
+    await page.getByRole('button', { name: 'Join table' }).click();
+    await page.getByText('PØker Nights', { exact: true }).click();
     const calendar = page.getByRole('region', { name: 'Upcoming PØker Nights' });
     await expect(calendar.getByRole('link', { name: 'Friday PØker Night' })).toBeVisible();
     await calendar.getByRole('button', { name: 'Reserve seat' }).click();

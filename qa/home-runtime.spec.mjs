@@ -42,8 +42,11 @@ async function mockHomeApis(page, displayName = 'Miles QA') {
       });
     }
     if (path === '/api/hosted-games') {
-      return route.fulfill({ json: { games: [{kind:'table',code:'NEW123',host:'QA Host',seated:2,capacity:9}] } });
+      return route.fulfill({ json: { games: [{kind:'table',code:'NEW123',host:'QA Host',seated:2,capacity:9,status:'seating'}] } });
     }
+    if (path === '/api/tables/coin-terms') return route.fulfill({ json: { available: true, buy_ins: { d: 50, a: 250, o: 1500 }, min_players: 4 } });
+    if (path === '/api/coin-wallet') return route.fulfill({ json: { balance: 2000 } });
+    if (/^\/api\/tables\/[A-Z0-9]{6}\/entry$/.test(path)) return route.fulfill({ json: { table: { status: 'seating' } } });
     if (path === '/api/poker-nights') return route.fulfill({ json: { nights: [] } });
     unexpected.push(`${request.method()} ${path}`);
     return route.fulfill({
@@ -154,16 +157,14 @@ test('Practice CTA label meets WCAG AA contrast', async ({ page }) => {
 
 test('open games have a direct join link and friends can enter a table code', async ({ page }) => {
   await openHome(page);
-  await page.getByRole('button', { name: 'Browse tables' }).click();
-  await expect(page.getByRole('link', { name: /QA Host/ })).toHaveAttribute('href', '#/table/NEW123');
-  await shot(page, 'home-hosted-games');
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Join table' }).click();
-  const code = page.getByRole('textbox', { name: 'Friend’s table code or invite' });
-  const submit = page.getByRole('button', { name: 'Open invitation' });
+  await expect(page.getByText('QA Host · NEW123')).toBeVisible();
+  await shot(page, 'home-hosted-games');
+  const code = page.getByRole('textbox', { name: 'Invitation code or link' });
+  const submit = page.getByRole('button', { name: 'Find table' });
   await code.fill('BAD');
   await submit.click();
-  await expect(page.getByRole('alert')).toContainText('six-character table code');
+  await expect(page.getByRole('alert')).toContainText('six-character code');
   await code.fill('abc789');
   await submit.click();
   await expect(page).toHaveURL(/#\/table\/ABC789$/);
@@ -172,7 +173,7 @@ test('open games have a direct join link and friends can enter a table code', as
 test('focus-visible treatment is rendered by the real app', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await openHome(page);
-  const join = page.getByRole('button', { name: 'Browse tables' });
+  const join = page.getByRole('button', { name: 'Join table' });
   await join.focus();
   await expect(join).toBeFocused();
   await shot(page, 'home-focus-visible');
@@ -262,18 +263,20 @@ test('a signed-out direct room link preserves the return route in Network sign-i
     .toHaveAttribute('href','/api/auth/crashout/start?next=%23%2Ftable%2FNEW123');
 });
 
-test('a free account can create a regular table, practice, or view the tournament license', async ({ page }) => {
+test('an unlicensed account can create a CØIN table, practice, or view the tournament license', async ({ page }) => {
   await mockHomeApis(page);
   await page.route('**/api/auth/me',route=>route.fulfill({json:{...accountFixture(),hostAccess:false}}));
   await page.goto('/');
   await page.getByRole('button', { name: 'Create a table' }).click();
-  const setup = page.getByRole('dialog', { name: 'Build the room.' });
-  await expect(setup.getByRole('button', { name: /Quick table/i })).toBeEnabled();
+  const setup = page.getByRole('dialog', { name: 'Choose your table.' });
+  await expect(setup.getByRole('button', { name: /Create table · 50 CØIN/i })).toBeEnabled();
   await expect(setup.getByRole('button', { name: /Open tournament registration/i })).toHaveCount(0);
-  await expect(setup.getByRole('link', { name: /Tournament host license/ })).toHaveAttribute('href','https://crashout.games/#shop/poker');
   await setup.getByRole('button', { name: 'Close panel' }).click();
-  await page.getByRole('button', { name: 'Browse tables' }).click();
-  await expect(page.getByRole('link',{name:/QA Host/})).toHaveAttribute('href','#/table/NEW123');
+  await page.getByRole('button', { name: 'Tournaments' }).click();
+  await expect(page.getByRole('link', { name: /Get host license/ })).toHaveAttribute('href','https://crashout.games/#shop/poker');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Join table' }).click();
+  await expect(page.getByText('QA Host · NEW123')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.route('**/api/practice',route=>route.request().method()==='POST'
     ? route.fulfill({status:503,json:{error:'Practice fixture reached'}})
@@ -289,8 +292,8 @@ test('PØker artwork is wired into entry and lobby and historical approved asset
   const room = () => page.locator('.cinemaFrame img').evaluate(async image => { await image.decode(); return image.currentSrc; });
   expect(await room()).toMatch(/\/cinematics\/.*\.webp$/);
   await expect(page.getByRole('link',{name:/Play bots/})).toBeVisible();
-  await page.getByRole('button', { name: 'Browse tables' }).click();
-  await expect(page.getByRole('link',{name:/QA Host/})).toBeVisible();
+  await page.getByRole('button', { name: 'Join table' }).click();
+  await expect(page.getByText('QA Host · NEW123')).toBeVisible();
 
   const entryUnexpected = await mockEntryGateApis(page);
   await page.setViewportSize({ width: 390, height: 844 });
