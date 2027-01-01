@@ -291,7 +291,7 @@ export function Tournaments({ account, loading, draft, setDraft, pendingChange }
     <section className="coinDirectory" aria-label="Tournament registration"><h3>Upcoming tournaments</h3>
       <DirectoryState status={directory.status} empty={!events.length && 'No public tournaments are open for registration.'}>
         <ul>{events.map(event => <li key={event.code} className="coinEvent">
-          <div><b>{event.host} · {event.code}</b><small>{event.seated}/{event.capacity} registered · {event.status === 'seating' ? 'Registration open' : statusText[event.status]}</small></div>
+          <div><b>{event.host} · {event.code}</b><small>{event.seated}/{event.capacity} registered · {event.status === 'seating' ? 'Registration open' : statusText[event.status]} · {event.mode==='coin'?coinText(event.buyIn)+' entry':'Free entry'}</small></div>
           <a className="clubTextAction" href={`#/tournament/${event.code}`}>{event.own ? 'Return' : 'View event'} <ClubArrow/></a>
         </li>)}</ul>
       </DirectoryState>

@@ -1,4 +1,4 @@
-import{nextBigBlindPlayerId as computeNextBigBlindPlayerId,worstBalanceSeat}from'./positions.js';
+import{nextBigBlindPlayerId as computeNextBigBlindPlayerId,resolveBalanceSeat}from'./positions.js';
 import{normalizeTimeBankMs}from'./time-bank.js';
 
 export function tournamentStub(env,code){if(!env?.TOURNAMENTS||!code)throw Error('Tournament binding unavailable.');return env.TOURNAMENTS.get(env.TOURNAMENTS.idFromName(String(code)))}
@@ -40,9 +40,13 @@ export function reconcileTournamentRoster(tableData,snapshot){
  if(!tableData||!Array.isArray(snapshot?.players))return{added:[],removed:[],acceptedMoveIds:[],acceptedMoves:[]};
  tableData.mttReportGeneration=generation(snapshot.reportGeneration||tableData.mttReportGeneration);
  const original=[...(tableData.players||[])],dealer=original[Number(tableData.dealerIndex)||0]||null,dealerId=canonicalId(dealer),dealerSeat=seatNumber(dealer?.tournamentSeat),moves=Array.isArray(snapshot.moves)?snapshot.moves:[],rows=snapshot.players.map(row=>({...row}));
+ let adjustedDealer;
  for(const move of moves.filter(m=>!m?.acknowledged&&m?.kind==='balance'&&m?.toTable===Number(snapshot.tableNumber)&&m?.toSeat==null)){
   const row=rows.find(r=>r.id===move.playerId&&generation(r.ownershipGeneration)===generation(move.toOwnershipGeneration));if(!row)continue;
-  const seat=worstBalanceSeat({players:rows.filter(r=>r.id!==row.id),incomingPlayerId:row.id,dealerPlayerId:dealerId,dealerSeat,capacity:snapshot.capacity||8});if(!seat)throw Error('No legal non-small-blind seat is available for the balancing player.');row.seat=seat;
+  const assignment=resolveBalanceSeat({players:rows.filter(r=>r.id!==row.id),incomingPlayerId:row.id,dealerPlayerId:dealerId,dealerSeat,capacity:snapshot.capacity||8});
+  if(!assignment)throw Error('No open seat is available for the balancing player.');
+  row.seat=assignment.seat;
+  adjustedDealer=assignment.previousDealerId;
  }
  const byId=new Map(original.map(p=>[canonicalId(p),p]).filter(([id])=>id)),used=new Set(),added=[],next=[];
  rows.sort((a,b)=>(seatNumber(a.seat)??99)-(seatNumber(b.seat)??99));
@@ -52,7 +56,7 @@ export function reconcileTournamentRoster(tableData,snapshot){
  const seatById=new Map(rows.map(r=>[r.id,seatNumber(r.seat)]));
  for(const move of moves){if(!move?.playerToken)continue;tableData.mttMoveNotices[move.playerToken]={id:move.id,kind:move.kind,fromTable:move.fromTable,toTable:move.toTable,toTableKey:move.toTableKey||null,toSeat:seatById.get(move.playerId)??move.toSeat??null,reason:move.reason||'',createdAt:move.createdAt||Date.now()}}
  tableData.players=next;
- const dealerNow=next.findIndex(p=>canonicalId(p)===dealerId);
+ const dealerNow=next.findIndex(p=>canonicalId(p)===(adjustedDealer??dealerId));
  if(dealerNow>=0)tableData.dealerIndex=dealerNow;
  else if(next.length&&dealerSeat){let predecessor=-1,best=-Infinity;for(let i=0;i<next.length;i++){const seat=seatNumber(next[i].tournamentSeat)||0;if(seat<dealerSeat&&seat>best){best=seat;predecessor=i}}tableData.dealerIndex=predecessor>=0?predecessor:next.length-1}
  else tableData.dealerIndex=Math.min(Number(tableData.dealerIndex)||0,Math.max(0,next.length-1));

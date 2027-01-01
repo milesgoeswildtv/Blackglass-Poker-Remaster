@@ -18,6 +18,9 @@ const random = seededRandom(seed);
 const fundedCount = suppliedCount(process.env.BREAKPOINT_SERVICE_TABLES, 3, 'Funded tables');
 const tournamentCount = Number(process.env.BREAKPOINT_SERVICE_MTTS ?? 2);
 assert.ok(Number.isSafeInteger(tournamentCount) && tournamentCount >= 0 && tournamentCount <= 40);
+const tournamentMode = process.env.BREAKPOINT_TOURNAMENT_MODE ?? 'mixed';
+assert.ok(['coin','free','mixed','legacy'].includes(tournamentMode));
+const tournamentModes = new Map();
 const soakSeconds = Number(process.env.BREAKPOINT_SOAK_SECONDS ?? 0);
 assert.ok(Number.isSafeInteger(soakSeconds) && soakSeconds >= 0);
 const socketCoverage = process.env.BREAKPOINT_SERVICE_SOCKETS ?? 'all';
@@ -37,6 +40,7 @@ const result = {
   completedTournaments: 0, joinDenials: 0, authorizationDenials: 0, websocketEvents: 0,
   websocketDisconnects: 0, reconnects: 0, workerRestarts: 0, playerConnections: 0, maxSimultaneousSockets: 0,
   fundedTotal: 0, payoutTotal: 0, refundTotal: 0, walletComparisons: 0, soakCycles: 0, soakSeconds,
+  coinTournaments: 0, freeTournaments: 0, tournamentFunded: 0, tournamentPaid: 0, tournamentRefunded: 0,
   clientRequestTimeouts: 0, databaseOutages: 0, databaseRecoveryMs: 0,
 };
 const edge = await startEdge(db, network, output);
@@ -58,9 +62,16 @@ const request = async (player, path, body, allowed = [200, 201]) => {
     });
     const value = await response.json().catch(() => ({}));
     assert.ok(allowed.includes(response.status), JSON.stringify({ seed, path: path.split('?')[0], action: body?.type, error: value.error, status: response.status }));
+    const mode=tournamentModes.get(path.match(/^\/api\/tournaments\/([A-Z0-9]{6})/)?.[1]);
+    if(mode)for(const [,phase,ms] of (response.headers.get('server-timing')??'').matchAll(/(mtt-queue|mtt-write);dur=(\d+(?:\.\d+)?)/g))
+      stats.add(`${mode} registration ${phase}`,Number(ms));
     return { status: response.status, value };
   } finally {
-    stats.add(path.replace(/\?.*$/, '').replace(/\/[A-Z0-9]{6}(?=\/|$)/g, '/:room'), performance.now() - start);
+    const elapsed = performance.now() - start;
+    const normalized = path.replace(/\?.*$/, '').replace(/\/[A-Z0-9]{6}(?=\/|$)/g, '/:room');
+    stats.add(normalized, elapsed);
+    const mode = tournamentModes.get(path.match(/^\/api\/tournaments\/([A-Z0-9]{6})/)?.[1]);
+    if (mode) stats.add(`${mode} ${normalized}`, elapsed);
   }
 };
 
@@ -170,19 +181,32 @@ async function fundedRoom(index) {
 async function registerTournament(index) {
   const startIndex = fundedCount * 8 + index * 50;
   const roster = accounts.slice(startIndex, startIndex + 50);
+  const mode = tournamentMode === 'mixed' ? (index % 2 === 0 ? 'coin' : 'free') : tournamentMode;
+  const buyIn = 500;
   const { value } = await request(roster[0], '/api/tournaments', {
     startingChips: 500, blindMinutes: 1, blindStructure: [[10, 20], [25, 50], [50, 100], [100, 200]],
     breaksEnabled: index % 2 === 0,
+    ...(mode === 'legacy' ? {} : { mode, buyIn, shares: [5000,3000,2000], requestId: randomUUID() }),
   });
-  const room = { code: value.code, roster, seats: [{ ...roster[0], token: value.token }], tables: new Map() };
+  const room = { code: value.code, roster, mode, buyIn, seats: [{ ...roster[0], token: value.token }], tables: new Map() };
+  tournamentModes.set(room.code, mode);
+  if (mode === 'coin') {
+    assert.equal(value.finance.pool, buyIn);
+    expected.set(roster[0].id, expected.get(roster[0].id) - buyIn);
+  }
   await Promise.all(roster.slice(1).map(async player => {
-    const joined = await request(player, champ(room, '/join'), {});
+    const joined = await request(player, champ(room, '/join'), {quote:buyIn,requestId:randomUUID()});
     room.seats.push({ ...player, token: joined.value.token });
+    if (mode === 'coin') expected.set(player.id, expected.get(player.id) - buyIn);
   }));
   const state = (await request(roster[0], champ(room))).value;
   assert.equal(state.players.length, 50);
+  if (mode === 'coin') {
+    assert.equal(state.finance.pool, buyIn * 50);
+    result.tournamentFunded += buyIn * 50;
+  } else assert.equal(state.finance, null);
   if (index === 0) {
-    await request(accounts.at(-1), champ(room, '/join'), {}, [409]);
+    await request(accounts.at(-1), champ(room, '/join'), {quote:buyIn,requestId:randomUUID()}, [409]);
     await request(room.seats[1], champ(room, '/start'), { token: room.seats[1].token }, [403]);
     await request(room.seats[1], champ(room, '/session' + authQuery(room.seats[0].token)), undefined, [403]);
     result.joinDenials++;
@@ -261,6 +285,88 @@ async function refundRoom() {
   reconcile();
 }
 
+async function refundTournament() {
+  const [host, guest] = accounts.slice(-2);
+  db.query(`insert into public.poker_host_orders(user_id,status,amount_cents)
+    values(${literal(host.id)},'paid',500) on conflict do nothing;`);
+  const buyIn=100, config={mode:'coin',buyIn,maxPlayers:4,shares:[5000,5000],requestId:randomUUID()};
+  const {value:room}=await request(host,'/api/tournaments',config);
+  const same=await request(host,'/api/tournaments',config);
+  assert.equal(same.value.code,room.code);
+  assert.equal(same.value.token,room.token);
+  expected.set(host.id,expected.get(host.id)-buyIn);
+  result.tournamentFunded+=buyIn;
+  await request(host,champ(room,'/start'),{token:room.token},[409]);
+  const entry={quote:buyIn,requestId:randomUUID()};
+  if(process.env.BREAKPOINT_TEST_TOURNAMENT_DB_OUTAGE==='1'){
+    db.query(`alter role authenticator nologin;
+      select pg_terminate_backend(pid) from pg_stat_activity where usename='authenticator';`);
+    try{
+      await request(guest,champ(room,'/join'),entry,[503]);
+      reconcile();
+    }finally{db.query('alter role authenticator login;')}
+    result.databaseOutages++;
+    const restoringAt=performance.now();
+    for(;;){
+      const terms=await request(guest,'/api/tables/coin-terms',undefined,[200,503]);
+      if(terms.status===200)break;
+      assert.ok(performance.now()-restoringAt<90_000,'The database pool failed to reconnect for tournament registration.');
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    result.databaseRecoveryMs=Math.round(performance.now()-restoringAt);
+  }else{
+    worker.loseResponse('reserve',command=>command.member===guest.id);
+    await request(guest,champ(room,'/join'),entry,[503]);
+  }
+  const {value:seat}=await request(guest,champ(room,'/join'),entry);
+  const retry=await request(guest,champ(room,'/join'),entry);
+  assert.equal(retry.value.token,seat.token);
+  expected.set(guest.id,expected.get(guest.id)-buyIn);
+  result.tournamentFunded+=buyIn;
+  await request(host,champ(room,'/start'),{token:room.token},[409]);
+  await request(guest,champ(room,'/withdraw'),{token:seat.token});
+  expected.set(guest.id,expected.get(guest.id)+buyIn);
+  result.tournamentRefunded+=buyIn;
+  await request(guest,champ(room,'/join'),entry,[409]);
+  await request(guest,champ(room,'/join'),{...entry,requestId:randomUUID()});
+  expected.set(guest.id,expected.get(guest.id)-buyIn);
+  result.tournamentFunded+=buyIn;
+  reconcile();
+  const cancelled=await request(host,champ(room,'/cancel'),{token:room.token});
+  assert.equal(cancelled.value.finance.status,'refunded');
+  assert.equal(cancelled.value.finance.pool,0);
+  for(const account of [host,guest])expected.set(account.id,expected.get(account.id)+buyIn);
+  result.tournamentRefunded+=buyIn*2;
+  reconcile();
+}
+
+async function expireTournament() {
+  const host=accounts.at(-2),buyIn=100;
+  db.query(`insert into public.poker_host_orders(user_id,status,amount_cents)
+    values(${literal(host.id)},'paid',500) on conflict do nothing;
+    alter table network_economy.folded_events alter column join_deadline set default clock_timestamp()+interval '4 seconds';`);
+  let room;
+  try{
+    ({value:room}=await request(host,'/api/tournaments',{mode:'coin',buyIn,shares:[10000],requestId:randomUUID()}));
+  }finally{
+    db.query(`alter table network_economy.folded_events alter column join_deadline
+      set default clock_timestamp()+interval '30 minutes';`);
+  }
+  expected.set(host.id,expected.get(host.id)-buyIn);
+  result.tournamentFunded+=buyIn;
+  reconcile();
+  const limit=Date.now()+20_000;
+  for(;;){
+    const {value}=await request(host,champ(room));
+    if(value.finance.status==='refunded')break;
+    assert.ok(Date.now()<limit,'The funded lobby did not confirm its expiry refund.');
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  expected.set(host.id,expected.get(host.id)+buyIn);
+  result.tournamentRefunded+=buyIn;
+  reconcile();
+}
+
 function selectAction(view) {
   if (view.canAllIn && random() < 0.88) return { type: 'allin' };
   if (view.toCall && random() < 0.12) return { type: 'fold' };
@@ -307,9 +413,24 @@ async function advanceTournament(room) {
   const state = (await request(room.roster[0], champ(room))).value;
   room.lastView = { status: state.status, remaining: state.fieldRemaining };
   if (state.status === 'finished') {
+    if (room.mode === 'coin' && state.finance?.status !== 'settled') return false;
     const ranks = state.players.map(player => player.finishPlace).sort((a, b) => a - b);
     assert.deepEqual(ranks, Array.from({ length: 50 }, (_, index) => index + 1));
     assert.equal(state.players.reduce((sum, player) => sum + player.chips, 0), 25_000);
+    if (room.mode === 'coin') {
+      const pool = room.buyIn * 50;
+      assert.equal(state.finance.pool, pool);
+      const awards = [pool/2,pool*3/10,pool/5];
+      for (const player of state.players) {
+        const amount = awards[player.finishPlace - 1] ?? 0;
+        const seat = room.seats.find(seat => seat.playerId === player.id);
+        assert.ok(seat);
+        assert.equal(state.finance.awards[player.finishPlace - 1].amount, amount);
+        expected.set(seat.id, expected.get(seat.id) + amount);
+        result.tournamentPaid += amount;
+      }
+      result.coinTournaments++;
+    } else result.freeTournaments++;
     result.completedTournaments++;
     return true;
   }
@@ -388,7 +509,8 @@ try {
   evidence('seat-recovered', { code: room.code });
 
   const running = new Set(participating);
-  worker.loseResponse('settle');
+  worker.loseResponse('settle',command=>Array.isArray(command.placements));
+  if (tournaments.some(room=>room.mode==='coin')) worker.loseResponse('settle',command=>Array.isArray(command.players));
   const deadline = Date.now() + suppliedCount(process.env.BREAKPOINT_SERVICE_SECONDS, 900, 'Service timeout') * 1000;
   let nextSample = 0;
   while (running.size && Date.now() < deadline) {
@@ -414,9 +536,15 @@ try {
     result.walletComparisons++;
   }
   await refundRoom();
+  if(process.env.BREAKPOINT_TEST_TOURNAMENT_LIFECYCLE==='1')await refundTournament();
+  if(process.env.BREAKPOINT_TEST_TOURNAMENT_EXPIRY==='1')await expireTournament();
   if (process.env.BREAKPOINT_BROWSER === '1') {
     const { browserSmoke } = await import('./browser.mjs');
-    result.browser = await browserSmoke(worker, accounts.slice(-2), output);
+    const tournament=process.env.BREAKPOINT_BROWSER_TOURNAMENT==='1';
+    if(tournament)db.query(`insert into public.poker_host_orders(user_id,status,amount_cents)
+      values(${literal(accounts.at(-2).id)},'paid',500) on conflict do nothing;`);
+    result.browser = await browserSmoke(worker, accounts.slice(-2), output, tournament);
+    if(tournament){result.tournamentFunded+=2000;result.tournamentRefunded+=2000}
     result.fundedTotal += 100;
     result.refundTotal += 100;
     result.cancelled++;
@@ -436,6 +564,7 @@ try {
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.min(5_000, remaining)));
   }
   assert.equal(result.fundedTotal, result.payoutTotal + result.refundTotal);
+  assert.equal(result.tournamentFunded, result.tournamentPaid + result.tournamentRefunded);
   console.log(JSON.stringify({ ...result, latencies: stats.summary(), gateway: telemetry.gateway.summary(),
     interruptedResponses: telemetry.injectedLostResponses, elapsedSeconds: (performance.now() - started) / 1000 }));
 } finally {

@@ -1,6 +1,73 @@
 # FØLDED · Operation Breakpoint
 
-## Launch decision
+## Resølution
+
+The original balancing stall is resolved in the isolated engine and Worker runs. Both tournament modes now share the same engine and host license. Funded registration and settlement run through the NetwØrk wallet and ledger. **Production launch certification remains on hold.** This release has no hosted OAuth or Stripe test payment evidence, no authorized hosted capacity run and no 24-hour active-game soak.
+
+### Rules and recovery
+
+- A normal balance transfer keeps the existing button and chooses the worst valid open seat. If all open seats are small-blind seats, the receiving table advances the intended button the shortest clockwise distance that lets the transferring player post the big blind. Equal choices use the lower numbered seat. The original seed and focused heads-up and three-player cases now pass.
+- Licensed hosts can create free or CØIN tournaments with an optional capacity of 2–50. Stacks are 100–10,000 chips and funded entry is 1:1. Starting blinds scale from 2/5 at 100 chips with half-up integer rounding. The selected progression, level duration, ante, breaks and visibility are locked at creation.
+- Hosts set their own payout percentages to two decimal places. The balances use integer basis points. Whole-CØIN allocations use largest remainder with higher placement breaking equal remainders. Both services verify positive prizes, first-place profit of at least 1 CØIN and the registered roster before start and settlement. NetwØrk checks the actual linked ledger debits before paying.
+- Every committed CØIN in a completed tournament goes to the configured finishers. The host license is a separate purchase. Free tournament stacks are for play, and independent organizers handle any external giveaways.
+- A funded host reserves their own seat when opening registration. Eligible guests can withdraw and the host can cancel before play. An unstarted funded lobby follows the existing 30-minute CØIN registration window and refunds all remaining entries when it expires. A partially provisioned lobby can be cancelled while escrow is still open. After the authoritative start, recovery resumes play. There is no host-controlled end or payout path for a started funded event. The policy for a started tournament that can never resume or finish still needs approval.
+- The coordinator persists a financial intent and its alarm before submitting it to NetwØrk. Retrying the same command reuses its receipt and ledger references. A gameplay result can be visible as payout pending until the escrow transaction commits and the coordinator verifies every award. Free tournaments never open, debit or settle CØIN escrow.
+
+### Evidence from this release
+
+| Check | Recorded result |
+| --- | --- |
+| Original regression | Seed `3172031` reproduced the stall before the change. After the change, all 104 max-capacity tournaments in the same run completed. |
+| Variable tournament matrix | **2,100 complete tournaments**, 32,392 hands and 241,487 decisions. Seed `3172040` covered every capacity from 2 to 50, varied stacks and blind progressions, 1,799 tournament runs with a table break, and 13 with balancing. This is an engine run. |
+| Tournament economy volume | **100,345 attempts** through local Deno, PostgREST and PostgreSQL at 20 lanes. The run processed 93,020 accepted or replayed responses, 6,967 expected rejections, 358 deliberate rollbacks and 72,621 same-reference repeats. |
+| CØIN reconciliation | **80,314,859 CØIN** across the volume run and the 6,280-attempt final-schema retest. The 2,500-scenario volume run committed 75,316,242 CØIN, with 55,952,465 CØIN paid and 19,363,777 CØIN refunded. The final-schema retest committed 4,998,617 CØIN, with 3,948,687 CØIN paid and 1,049,930 CØIN refunded. Both runs ended with zero unexplained CØIN and zero escrow remaining. |
+| Shared-wallet spending | **24** races between tournament admission and the authenticated Exchange purchase RPC. The tournament won nine and the Exchange won fifteen. Each race had exactly one debit and no negative balance or excess refund. A signed-in member could not execute the privileged tournament escrow RPC. |
+| Concurrent Worker integration | Two mixed runs each completed **20 max-capacity tournaments**, ten funded and ten free, plus **15 funded casual tables** and **1,120 concurrent WebSockets**. They reconciled 500,300 CØIN in tournament entries, with 500,000 CØIN paid and 300 CØIN refunded. Free entrants' balances were verified unchanged. The harness also exercised denied premature start, duplicate entry, lost reservation and payout responses, withdrawal, re-entry, cancellation and restart. |
+| Browser regressions | **56 Chromium tests passed**, including custom payout entry and validation at 1,440 px and 390 px. A separate real Worker run verified licensed creation and custom prizes on desktop and funded entry, withdrawal and refund on an emulated phone. It also verified pre-start cancellation and timed expiry refunds. The first browser run exposed that withdrawal was missing from the lobby. The corrected end-to-end run completed and returned all escrow. |
+| Database outage | A funded registration met a real PostgREST connection outage. While the database role was unavailable, the guest wallet stayed unchanged. The database pool recovered after **20.18 seconds**. A repeat registration took one buy-in, and subsequent cancellation and withdrawal accounted for all 300 CØIN. |
+| Casual regression | **2,000 sessions** and **10,476 completed hands** at seed `3172043`. The exhaustive 2,598,960 five-card ranks, 50,000 sampled seven-card ranks and 10,000 deck-integrity checks passed again. |
+| Schema and build | A fresh database applied all 53 migrations, including tournament escrow. NetwØrk typechecking and migration checks, FØLDED's 341 default tests, build and Worker dry run passed. |
+
+The first mixed Worker run had 12.30 s combined registration p95 against 6.32 s in the prior audit. Funded registration p95 was 14.09 s and free registration p95 was 4.92 s, with a simultaneous ledger stress run. Individual funded reserve calls had a 135 ms gateway p95 and settlement a 298 ms p95. Registration has a per-tournament durable commit queue for escrow and seats. The gate now reuses the canonical identity obtained during the profile lookup, avoiding its duplicate lookup.
+
+The instrumented repeat measured **9.18 s** combined registration p95, **9.49 s** funded and **2.29 s** free. Funded registration spent 8.15 s p95 waiting for earlier registrations in the same coordinator, while its own state update and ledger work took 597 ms p95. The funded reserve gateway p95 was 95 ms and settlement was 77 ms. Tournament action p95/p99 were 903/1,287 ms, and the first WebSocket snapshot p95 was 2,929 ms. The repeat had a different workload mix from the first run and was not a controlled estimate of the effect of the profile lookup change. Bursty funded registration remains the measured bottleneck.
+
+Twelve PostgreSQL connection snapshots during the final economy retest observed up to six active application sessions and four waiting for locks in one sample. This confirms lock contention during the test and does not establish production lock-wait latency.
+
+### Verification limits
+
+- Supabase confirmed the dedicated staging project and its hosted fixtures exist. The checked-in hosted workflow pins an older FØLDED revision and uses test adapter functions. This release was exercised locally with actual OAuth session handling after the callback and a fixture paid license. The new tournament escrow flow was outside hosted verification. The connected Stripe account exposed Live mode only. No payment or test against a live venue was made.
+- The isolated Workerd peak is a completed test level. Hosted latency, service quotas and failure rates require a separately authorized staging run. A 120-second postgame soak retained 124 WebSockets and reconciled 23 additional create, join, withdrawal and cancellation cycles. The active-game 24-hour soak was outside the completed runs.
+- No prod deployment, prod synthetic account, prod stress traffic or real-money settlement was made. Ship the NetwØrk schema and authenticated Edge adapter before the FØLDED Worker when release approval is granted.
+
+### Operational reconciliation
+
+Use the tournament reference to correlate the coordinator's pending action, the locked event in `network_economy.folded_events`, its `folded_event_commands` receipts and the `wallet_ledger` rows linked from `folded_event_entries`. Reconcile each tournament as committed entry debits minus recorded refunds and payouts. Keep open tournaments and pending payments distinct from closed ones. Investigate failed settlement alarms, prolonged registration queues and an open event past its deadline. A started tournament with no recoverable game state requires a separately approved resolution. The existing retry action preserves the original request identity and completes a recoverable transaction through the authoritative adapter.
+
+### Reproduce the resolution
+
+Use a disposable database and the setup prerequisites in the original report below.
+
+```bash
+BREAKPOINT_ENGINE_TEST=1 BREAKPOINT_SEED=3172031 BREAKPOINT_MTT_WAVES=2x2,5x2,10x2,15x2,20x2 \
+  node --test tests/mtt-full-engine-sim.test.js
+BREAKPOINT_ENGINE_TEST=1 BREAKPOINT_MTT_MATRIX=1 BREAKPOINT_SEED=3172040 BREAKPOINT_MTT_WAVES=20x105 \
+  node --test tests/mtt-full-engine-sim.test.js
+BREAKPOINT_ATTEMPTS=100000 BREAKPOINT_LEDGER_LANES=20 \
+  node scripts/breakpoint/tournament-economy.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/tournament-ledger"
+node scripts/breakpoint/tournament-cross-spend.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/cross-spend"
+BREAKPOINT_SERVICE_TABLES=15 BREAKPOINT_SERVICE_MTTS=20 BREAKPOINT_TOURNAMENT_MODE=mixed \
+  BREAKPOINT_TEST_TOURNAMENT_LIFECYCLE=1 \
+  node scripts/breakpoint/service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/mixed"
+BREAKPOINT_SERVICE_TABLES=1 BREAKPOINT_SERVICE_MTTS=2 BREAKPOINT_BROWSER=1 BREAKPOINT_BROWSER_TOURNAMENT=1 \
+  node scripts/breakpoint/service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/tournament-browser"
+# Run alone on the isolated database. This temporarily blocks the real PostgREST database role.
+BREAKPOINT_SERVICE_TABLES=1 BREAKPOINT_SERVICE_MTTS=0 BREAKPOINT_TEST_TOURNAMENT_LIFECYCLE=1 \
+  BREAKPOINT_TEST_TOURNAMENT_DB_OUTAGE=1 \
+  node scripts/breakpoint/service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/tournament-outage"
+```
+
+## Baseline launch decision at 93b79ec
 
 **Hold launch certification.** The audited casual CØIN ledger reconciled without a discrepancy. A tournament balance move can still stall both tables, and multi-table tournaments lack CØIN registration, prize escrow, refunds and payouts. The existing $5 USD Tournament License grants permission to host. Rules for tournament fees, refunds, splits, abandonment and settlement require approval before the missing financial path can be built and tested.
 
@@ -139,7 +206,7 @@ bash scripts/breakpoint/database.sh stop "$BREAKPOINT_DATABASE"
 
 Use `BREAKPOINT_SEED=random` for a fresh engine seed. The engine harness prints the seed, session index and table configuration on failure. The engine defaults enforce 2,000 full sessions and 10,000 hands per run. The service harness reports action and adapter latency distributions and writes time-series samples, synthetic room codes, restart and recovery events, and soak observations. Its table and tournament counts can be set separately and `BREAKPOINT_SERVICE_SECONDS` controls the runtime deadline. To reproduce settlement-alarm recovery or verify stale decisions and account ownership, run `node --test tests/coin-tables.test.js tests/turn-delivery.test.js tests/mtt-public.test.js`.
 
-The balance reproduction intentionally exercises the full engine with its normal assertions and fails while the blocker is open.
+At the baseline revision, the balance reproduction exercised the full engine with its normal assertions and exposed the blocker. The same command now passes with the Resølution change.
 
 ```bash
 BREAKPOINT_ENGINE_TEST=1 BREAKPOINT_SEED=3172031 BREAKPOINT_MTT_WAVES=2x2,5x2,10x2,15x2,20x2 \

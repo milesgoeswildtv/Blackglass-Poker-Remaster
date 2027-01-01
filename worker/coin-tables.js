@@ -45,6 +45,7 @@ async function callGateway(env, body) {
   if (!response.ok) {
     throw Object.assign(new Error(result.error || 'CØIN tables are temporarily unavailable.'), {
       retryable: response.status === 429 || response.status >= 500,
+      status: response.status,
     });
   }
   return result;
@@ -66,6 +67,11 @@ export async function commandId(fields) {
 export async function coinCommand(env, match, action, fields = {}) {
   const request = await commandId([match, action, fields]);
   return callGateway(env, { operation: 'coin-table', command: { match, action, ...fields, request } });
+}
+
+export function tournamentCoinCommand(env, match, intent) {
+  const { action, request, fields } = intent;
+  return callGateway(env, { operation: 'coin-tournament', command: { match, action, request, ...fields } });
 }
 
 export function coinPlacements(players) {

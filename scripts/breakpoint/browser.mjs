@@ -6,7 +6,7 @@ function coinLabel(balance) {
   return balance.toLocaleString('en-US') + ' CØIN';
 }
 
-export async function browserSmoke(worker, [host, guest], output) {
+export async function browserSmoke(worker, [host, guest], output, tournament = false) {
   const browser = await chromium.launch({
     executablePath: process.env.POKER_CHROMIUM_EXECUTABLE || undefined,
   });
@@ -60,6 +60,32 @@ export async function browserSmoke(worker, [host, guest], output) {
     await desktop.getByRole('button', { name: 'Cancel and refund table' }).click();
     await expect(desktop.getByText('Buy-ins refunded', { exact: true })).toBeVisible();
 
+    let tournamentCode;
+    if(tournament){
+      await desktop.goto(worker.origin+'/#/tournaments',{waitUntil:'domcontentloaded'});
+      await desktop.getByRole('button',{name:'Host tournament'}).click();
+      const setup=desktop.getByRole('dialog');
+      await setup.getByLabel('Tournament mode').selectOption('coin');
+      await setup.getByLabel('Exact buy-in').fill('1000');
+      await setup.getByLabel('Maximum participants').fill('10');
+      await setup.getByRole('button',{name:'Add paid position'}).click();
+      await setup.getByRole('button',{name:'Add paid position'}).click();
+      for(const [index,share] of [50,30,20].entries())await setup.getByLabel(`Place ${index+1} (%)`).fill(String(share));
+      await expect(setup.getByText('Projected pool 10,000 CØIN at 10 seats')).toBeVisible();
+      await desktop.screenshot({path:join(output,'desktop-prize-editor.png')});
+      await setup.getByRole('button',{name:/Open tournament registration/}).click();
+      await expect(desktop).toHaveURL(/#\/tournament\/[A-Z0-9]{6}$/);
+      tournamentCode=new URL(desktop.url()).hash.split('/').at(-1);
+      await mobile.goto(worker.origin+'/#/tournament/'+tournamentCode,{waitUntil:'domcontentloaded'});
+      await mobile.getByRole('button',{name:'Join for 1,000 CØIN'}).click();
+      await expect(mobile.getByText(/Prize pool 2,000 CØIN/)).toBeVisible();
+      await mobile.screenshot({path:join(output,'mobile-funded-tournament.png')});
+      await mobile.getByRole('button',{name:'Withdraw and refund buy-in'}).click();
+      await expect(mobile.getByRole('button',{name:'Join for 1,000 CØIN'})).toBeVisible();
+      desktop.once('dialog', dialog=>dialog.accept());
+      await desktop.getByRole('button',{name:'Cancel and refund buy-ins'}).click();
+      await expect(desktop.getByText('Buy-ins refunded to CrashØut NetwØrk.')).toBeVisible();
+    }
     await mobile.goto(worker.origin, { waitUntil: 'domcontentloaded' });
     await mobile.getByRole('button', { name: 'Tournaments', exact: true }).click();
     const link = mobile.getByRole('link', { name: 'Buy Tournament License' });
@@ -68,7 +94,7 @@ export async function browserSmoke(worker, [host, guest], output) {
     assert.match(checkout.hostname, /crashout/i);
     assert.match(checkout.href, /exchange/i);
     return { code, viewports: ['1440×900 Chromium', '390×664 iPhone Chromium emulation'],
-      wallet: true, directory: true, invitation: true, roomReload: true, refund: true, exchangeLink: true };
+      wallet: true, directory: true, invitation: true, roomReload: true, refund: true, exchangeLink: true, tournamentCode };
   } finally {
     await browser.close();
   }

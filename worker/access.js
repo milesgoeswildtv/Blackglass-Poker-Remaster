@@ -73,13 +73,14 @@ export async function handleAccessApi(req,env){
 }
 
 function directoryGame(kind,code,details,accountId){
- const capacity=kind==='table'?(details.capacity||9):MTT_MAX_PLAYERS;
+ const capacity=kind==='table'?(details.capacity||9):(details.maxPlayers||MTT_MAX_PLAYERS);
  const seated=Math.max(0,Number(details.playerCount??details.players?.length)||0);
  const status=details.status==='lobby'?(seated>=capacity?'full':'seating'):'in-progress';
  const own=details.hostAccountId===accountId||details.players?.some(player=>player.accountId===accountId);
  return {kind,code,host:details.hostName||'Host',seated,capacity,status,own:!!own,
   ...(details.coinTable?{tier:details.coinTable.tier,buyIn:details.coinTable.buyIn,
-   startingChips:details.startingChips,fundedPot:details.coinTable.fundedPot}: {})};
+   startingChips:details.startingChips,fundedPot:details.coinTable.fundedPot}: {}),
+  ...(details.finance?{mode:'coin',buyIn:details.finance.buyIn,fundedPot:details.finance.pool}: {})};
 }
 
 export async function hostedLobby(req,env){
@@ -140,8 +141,9 @@ export async function finalizeHostedGame(env,gated,response){
  const code=cleanCode(body.code);
  if(code){
   const published=await recordGame(env,{kind:gated.hostKind,code,hostAccountId:gated.canonicalId,
-   hostName:gated.identity.displayName,listed:gated.listed});
+   hostName:gated.identity.displayName,listed:gated.hostKind==='tournament'?(body.listed??gated.listed):gated.listed});
   if(!published&&gated.hostKind==='table')return json({error:'The directory is temporarily unavailable. Retry to publish your reserved table.'},503);
+  if(!published&&body.finance)return json({error:'The directory is temporarily unavailable. Retry to publish your funded tournament.'},503);
  }
  return response;
 }

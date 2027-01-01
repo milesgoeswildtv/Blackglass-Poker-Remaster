@@ -1,6 +1,8 @@
 import{secureInt}from'./fairness.js';
 import{normalizeTableConfig}from'./table-config.js';
-import{normalizeBlindStructure}from'./tournament.js';
+import{normalizeTournamentTerms}from'../shared/tournament-terms.js';
+import{commandId}from'./coin-tables.js';
+import{netMember}from'./tournament-funding.js';
 
 const CODE_RETRIES=8;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}})}
@@ -31,23 +33,39 @@ export async function handleTournamentApi(req,env,accountId=null){
  if(u.pathname==='/api/tournaments'&&req.method==='POST'){
   let input;try{input=await req.json()}catch{return json({error:'Invalid tournament configuration.'},400)}
   const hostName=cleanName(input.hostName||input.name);if(!hostName)return json({error:'Display name required.'},400);
-  let config,blindStructure;try{config=normalizeTableConfig(input);blindStructure=normalizeBlindStructure(input.blindStructure)}catch(e){return json({error:e.message},400)}
+  let config,blindStructure,terms,eventId,member;
+  try{
+   config=normalizeTableConfig(input);
+   terms=normalizeTournamentTerms({...input,startingChips:input.mode===undefined?config.startingChips:(input.startingChips??config.startingChips),
+    blindPreset:input.blindPreset??(Array.isArray(input.blindStructure)?'custom':'standard')});
+   config.startingChips=terms.stack;
+   blindStructure=terms.blindStructure;
+   if(terms?.mode==='coin'){
+    member=netMember(input.coinIdentity);
+    if(!accountId||!member)return json({error:'Use your NetwØrk account to host a CØIN tournament.'},403);
+    if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.requestId||''))throw Error('A creation request reference is required.');
+    eventId=await commandId(['tournament',member,input.requestId]);
+   }
+  }catch(e){return json({error:e.message},400)}
   for(let attempt=0;attempt<CODE_RETRIES;attempt++){
-   const tournamentCode=code(),stub=coordinator(env,tournamentCode),result=await stub.fetch(new Request('https://tournament/init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:tournamentCode,players:[{name:hostName,accountId:String(input.accountId||''),avatarUrl:String(input.avatarUrl||'')}],startingChips:config.startingChips,blindStructure:blindStructure.map(([sb,bb])=>[sb,bb,input.bigBlindAnte?bb:0]),levelDurationMs:config.blindMinutes*60000,bigBlindAnte:!!input.bigBlindAnte,breaksEnabled:input.breaksEnabled!==false,breakEveryMinutes:input.breakEveryMinutes,breakDurationMinutes:input.breakDurationMinutes})}));
+   const key=eventId?await commandId([eventId,attempt]):null;
+   const tournamentCode=key?(Number.parseInt(key.replaceAll('-','').slice(0,12),16)%36**6).toString(36).padStart(6,'0').toUpperCase():code();
+   const stub=coordinator(env,tournamentCode),result=await stub.fetch(new Request('https://tournament/init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:tournamentCode,players:[{name:hostName,accountId:String(accountId||input.accountId||''),avatarUrl:String(input.avatarUrl||''),member}],startingChips:config.startingChips,maxPlayers:terms?.maxPlayers,listed:input.listed!==false,coin:eventId?{eventId,buyIn:terms.stack,shares:terms.shares,minPlayers:terms.minPlayers}:null,blindStructure:blindStructure.map(([sb,bb])=>[sb,bb,input.bigBlindAnte?bb:0]),levelDurationMs:config.blindMinutes*60000,bigBlindAnte:!!input.bigBlindAnte,breaksEnabled:input.breaksEnabled!==false,breakEveryMinutes:input.breakEveryMinutes,breakDurationMinutes:input.breakDurationMinutes})}));
    if(result.status!==409)return result;
+   if(eventId&&!(await result.clone().json()).codeTaken)return result;
   }
   return json({error:'Could not allocate a unique tournament code. Try again.'},503);
  }
- const match=u.pathname.match(/^\/api\/tournaments\/([A-Z0-9]{6})(?:\/(join|session|recover|start|pause|resume|end|chat|table)(?:\/(action|ws|chat|throwable))?)?$/);if(!match)return null;
+ const match=u.pathname.match(/^\/api\/tournaments\/([A-Z0-9]{6})(?:\/(join|session|recover|start|pause|resume|end|withdraw|cancel|chat|table)(?:\/(action|ws|chat|throwable))?)?$/);if(!match)return null;
  const tournamentCode=match[1],route=match[2]||'state',tableRoute=match[3]||'',stub=coordinator(env,tournamentCode);
  if(route==='state'&&req.method==='GET')return stub.fetch(new Request('https://tournament/state'));
  if(route==='join'&&req.method==='POST'){const{raw}=await requestBody(req);return forward(stub,'/join',req,raw)}
  if(route==='session'&&req.method==='GET')return stub.fetch(sessionRequest(u.searchParams.get('token'),accountId));
  if(route==='recover'&&req.method==='POST'){const{raw}=await requestBody(req);return forward(stub,'/recover',req,raw)}
- if(['start','pause','resume','end'].includes(route)&&req.method==='POST'){
+ if(['start','pause','resume','end','withdraw','cancel'].includes(route)&&req.method==='POST'){
   let parsed;try{parsed=await requestBody(req)}catch(e){return json({error:e.message},e.status||400)}const token=String(parsed.json.token||'');
-  let session;try{session=await sessionFor(stub,token,accountId)}catch(e){return json({error:e.message},e.status||403)}if(!session.session?.host)return json({error:'Tournament host only.'},403);
-  return stub.fetch(new Request(`https://tournament/${route}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({now:Date.now()})}));
+  let session;try{session=await sessionFor(stub,token,accountId)}catch(e){return json({error:e.message},e.status||403)}if(route!=='withdraw'&&!session.session?.host)return json({error:'Tournament host only.'},403);
+  return stub.fetch(new Request(`https://tournament/${route}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({now:Date.now(),playerId:session.session.playerId})}));
  }
  if(route==='chat'){
   if(!['GET','POST'].includes(req.method))return methodNotAllowed('GET, POST');

@@ -41,6 +41,7 @@ export async function startWorker(services, output, telemetry) {
     CRASHOUT_COIN_GATEWAY: services.coinUrl,
     CRASHOUT_POKER_HOST_ACCESS_URL: services.accessUrl,
     CRASHOUT_TEST_BOTS: 'off',
+    CRASHOUT_MTT_TIMINGS: '1',
   };
   const outFaults = new Map();
   const origins = new Set([services.coinUrl, services.accessUrl]);
@@ -58,13 +59,15 @@ export async function startWorker(services, output, telemetry) {
         if (!origins.has(target.origin)) return new Response(null, { status: 451 });
         const start = performance.now();
         const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text();
-        const command = body ? JSON.parse(body)?.command : null;
+        const operation = body ? JSON.parse(body) : null;
+        const command = operation?.command;
         try {
           const response = await fetch(target, { method: request.method, headers: request.headers, body });
           const content = await response.text();
-          const fault = command && outFaults.get(command.action);
-          if (fault && response.ok && fault(command)) {
-            outFaults.delete(command.action);
+          const faults = command && outFaults.get(command.action);
+          const fault = response.ok && faults ? faults.findIndex(match=>match(command)) : -1;
+          if (fault>=0) {
+            faults.splice(fault,1);
             telemetry.injectedLostResponses++;
             return new Response(JSON.stringify({ error: 'Breakpoint dropped a successful adapter response' }), {
               status: 503, headers: { 'content-type': 'application/json' },
@@ -73,6 +76,7 @@ export async function startWorker(services, output, telemetry) {
           return new Response(content, { status: response.status, headers: { 'content-type': 'application/json' } });
         } finally {
           telemetry.gateway.add(command?.action ?? 'wallet-or-profile', performance.now() - start);
+          if(command)telemetry.gateway.add(`${operation.operation} ${command.action}`,performance.now()-start);
         }
         },
       }],
@@ -82,7 +86,10 @@ export async function startWorker(services, output, telemetry) {
   await start();
   return {
     get origin() { return origin; },
-    loseResponse(action, match = () => true) { outFaults.set(action, match); },
+    loseResponse(action, match = () => true) {
+      if(!outFaults.has(action))outFaults.set(action,[]);
+      outFaults.get(action).push(match);
+    },
     async restart() { await runtime.dispose(); await start(); },
     async stop() { await runtime.dispose(); },
     async accountCookie(account) {

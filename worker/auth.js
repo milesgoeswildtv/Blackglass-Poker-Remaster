@@ -69,7 +69,7 @@ async function hostingGrant(env, identity) {
 
 export async function gatePokerRequest(req,env){
  const u=new URL(req.url);if(!gameApi(u.pathname))return{request:req,response:null,identity:null};const identity=await authenticatedIdentity(req,env);if(!identity)return{request:req,response:json({error:'PØker login required.'},401),identity:null};
- const canonicalId=await resolveAccountId(env,identity.id),field=entryRoute(u.pathname,req.method),isAction=actionRoute(u.pathname,req.method),isRecover=recoverRoute(u.pathname,req.method);
+ const field=entryRoute(u.pathname,req.method),isAction=actionRoute(u.pathname,req.method),isRecover=recoverRoute(u.pathname,req.method);
  const hostKind=req.method==='POST'&&u.pathname==='/api/tables'?'table':req.method==='POST'&&u.pathname==='/api/tournaments'?'tournament':null;
  let body={},needsBody=!!field||isAction||isRecover;
  if(needsBody)try{body=await req.clone().json()}catch{}
@@ -77,6 +77,7 @@ export async function gatePokerRequest(req,env){
  if(field||isAction){
   try{profile=await accountRequest(env,identity,'/profile')}catch(error){return{response:json({error:error.message||'Account unavailable.'},error.status||503)}}
  }
+ const canonicalId=profile?.canonicalId??await resolveAccountId(env,identity.id);
  if(hostKind==='tournament'){
   const grant=await hostingGrant(env,identity);
   if(grant===null)return{response:json({error:'Network tournament access could not be verified. Try again.'},503)};

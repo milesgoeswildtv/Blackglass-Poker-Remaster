@@ -57,10 +57,10 @@ test('public tournament BBA toggle enriches every blind level and exposes the ru
  const env=environment(),r=await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Ante Host',startingChips:2500,blindMinutes:10,blindStructure:[[10,20],[20,40]],bigBlindAnte:true})}),env),j=await r.json();
  assert.equal(r.status,201);
  assert.equal(j.anteMode,'big-blind');
- assert.equal(j.clock.ante,20);
+ assert.equal(j.clock.ante,125);
  const stored=env.objects.get(j.code).coordinator.data;
  assert.equal(stored.anteMode,'big-blind');
- assert.deepEqual(stored.clock.blindStructure,[[10,20,20],[20,40,40]]);
+ assert.deepEqual(stored.clock.blindStructure,[[50,125,125],[100,250,250]]);
 });
 
 test('public tournament keeps ante disabled when the host leaves BBA off',async()=>{
@@ -68,5 +68,5 @@ test('public tournament keeps ante disabled when the host leaves BBA off',async(
  assert.equal(r.status,201);
  assert.equal(j.anteMode,'none');
  assert.equal(j.clock.ante,0);
- assert.deepEqual(env.objects.get(j.code).coordinator.data.clock.blindStructure,[[10,20,0],[20,40,0]]);
+ assert.deepEqual(env.objects.get(j.code).coordinator.data.clock.blindStructure,[[50,125,0],[100,250,0]]);
 });
