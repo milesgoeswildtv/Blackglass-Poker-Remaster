@@ -44,8 +44,7 @@ export default function TournamentRoute({code,onExit,renderTable}){
  const [balance,setBalance]=useState(null),joinRequest=useRef(null);
  const [showInvite,setShowInvite]=useState(false);
  const inviteLink=new URL(`/#/tournament/${code}`,location.origin).href;
- const networkOrigin=location.hostname==='folded-poker-staging.afterdarklabs.workers.dev'?'https://crashout-network-staging.pages.dev':NETWORK_BASE;
- const feedDraft=new URL('/afterhours',networkOrigin);
+ const feedDraft=new URL('/afterhours',NETWORK_BASE);
  feedDraft.searchParams.set('tournament',code);
  useEffect(()=>{if(!tournament?.finance)return;const controller=new AbortController();
   const refresh=()=>fetch('/api/coin-wallet',{signal:controller.signal}).then(async response=>{if(response.ok)setBalance((await response.json()).balance)}).catch(()=>{});

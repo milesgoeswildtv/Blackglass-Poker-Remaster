@@ -90,6 +90,24 @@ for (const viewport of [{width:1440,height:900},{width:390,height:664}]) {
   });
 }
 
+test('staging sends unlicensed hosts to the staging Tournament License storefront', async ({ page, baseURL }) => {
+  const stage = 'https://folded-poker-staging.afterdarklabs.workers.dev';
+  await page.addInitScript(() => sessionStorage.setItem('poker.cinema.intro-seen', '1'));
+  await page.route('https://telegram.org/js/**', route => route.fulfill({body:''}));
+  await page.route(`${stage}/**`, async route => {
+    const { pathname, search } = new URL(route.request().url());
+    if(pathname==='/api/auth/me')return route.fulfill({json:{...reviewAccount,hostAccess:false}});
+    if(pathname==='/api/hosted-games')return route.fulfill({json:{games:[]}});
+    if(pathname.startsWith('/api/'))return route.fulfill({status:404,json:{}});
+    const response = await route.fetch({url:new URL(pathname + search, baseURL).href});
+    return route.fulfill({response});
+  });
+  await page.goto(stage);
+  await page.getByRole('button',{name:'Tournaments',exact:true}).click();
+  await expect(page.getByRole('link',{name:/Buy Tournament License/})).toHaveAttribute('href',
+    'https://crashout-network-staging.pages.dev/exchange/poker');
+});
+
 test('a signed-out tournament invite preserves the registration destination', async ({ page }) => {
   await page.route('**/api/auth/me', route=>route.fulfill({status:401,json:{}}));
   await page.goto('/#/tournament/EVNT03');
