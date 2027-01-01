@@ -6,6 +6,7 @@ import{ordinal}from'./TablePanels.jsx';
 import{globalTournamentStats,tournamentScreen,tournamentWinner}from'./mtt-view.js';
 import{rememberTournamentSession,tournamentSessionToken,clearTournamentSession}from'./session.js';
 import{shareGameInvite}from'./platform.js';
+import { NETWORK_BASE } from './AccessHome.jsx';
 
 function postgameClock(ms){const total=Math.max(0,Math.ceil(Number(ms||0)/1000)),m=Math.floor(total/60),s=String(total%60).padStart(2,'0');return`${m}:${s}`}
 const coinText = amount => Number(amount).toLocaleString() + ' CØIN';
@@ -41,6 +42,11 @@ export default function TournamentRoute({code,onExit,renderTable}){
  useEffect(()=>{if(!recoveryDone)return;load();const id=setInterval(load,1500);return()=>clearInterval(id)},[load,recoveryDone]);
  const tournament=view?.tournament||publicState,session=view?.session;
  const [balance,setBalance]=useState(null),joinRequest=useRef(null);
+ const [showInvite,setShowInvite]=useState(false);
+ const inviteLink=new URL(`/#/tournament/${code}`,location.origin).href;
+ const networkOrigin=location.hostname==='folded-poker-staging.afterdarklabs.workers.dev'?'https://crashout-network-staging.pages.dev':NETWORK_BASE;
+ const feedDraft=new URL('/afterhours',networkOrigin);
+ feedDraft.searchParams.set('tournament',code);
  useEffect(()=>{if(!tournament?.finance)return;const controller=new AbortController();
   const refresh=()=>fetch('/api/coin-wallet',{signal:controller.signal}).then(async response=>{if(response.ok)setBalance((await response.json()).balance)}).catch(()=>{});
   refresh();window.addEventListener('focus',refresh);
@@ -50,7 +56,11 @@ export default function TournamentRoute({code,onExit,renderTable}){
  if(!recoveryDone)return <main className="tablePage mttLobbyPage clubEntry"><div className="mttLobbyShell"><section className="mttLobbyCard"><h2>Recovering your seat…</h2><p>Checking this Network account for an existing tournament session.</p></section></div></main>;
  async function join(){const clean=name.trim();joinRequest.current??=crypto.randomUUID();setBusy(true);try{const r=await fetch(`/api/tournaments/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean,quote:tournament?.finance?.buyIn,requestId:joinRequest.current})}),j=await r.json();if(!r.ok){if(r.status<500)joinRequest.current=null;setError(j.error||'Could not join tournament.');return}joinRequest.current=null;localStorage.setItem('ftp_name',clean);rememberTournamentSession(code,j.token);setToken(j.token);location.hash=`#/tournament/${code}?token=${j.token}`}catch{setError('Connection interrupted. Try again.')}finally{setBusy(false)}}
  async function start(){setBusy(true);try{const r=await fetch(`/api/tournaments/${code}/start`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}),j=await r.json();if(!r.ok){setError(j.error||'Could not start tournament.');return}await load()}catch{setError('Connection interrupted. Try again.')}finally{setBusy(false)}}
- async function copyInvite(){const link=`${location.origin}${location.pathname}#/tournament/${code}`;await shareGameInvite('tournament',code,link);setCopied(true);setTimeout(()=>setCopied(false),1500)}
+ async function copyInvite(){
+  const result=await shareGameInvite('tournament',code,inviteLink).catch(()=>null);
+  if(result?.copied){setCopied(true);setTimeout(()=>setCopied(false),1500)}
+  else if(!result?.shared)setShowInvite(true);
+ }
  async function leave(kind){
   if(kind==='cancel'&&!window.confirm('Cancel this tournament and return any committed buy-ins?'))return;
   setBusy(true);
@@ -87,6 +97,9 @@ export default function TournamentRoute({code,onExit,renderTable}){
     <button className="ghost" onClick={copyInvite}>{copied?'Link copied':'Share link'}</button>
     <AppearanceButton/>
    </header>
+   {showInvite&&<label className="mttLobbyCard mttJoinCard mttInviteFallback">Tournament invite link
+    <input readOnly value={inviteLink} onFocus={event=>event.currentTarget.select()}/>
+   </label>}
    {!tournament?<section className="mttLobbyCard"><h2>Finding tournament…</h2><p><PokerCopy>{error||'Pulling up the registration desk.'}</PokerCopy></p></section>:
     !session?<section className="mttLobbyCard mttJoinCard">
      <span className="eyebrow">TOURNAMENT REGISTRATION</span><h2>{canJoin?'Take your seat.':'Registration is closed.'}</h2>
@@ -105,6 +118,7 @@ export default function TournamentRoute({code,onExit,renderTable}){
         {tournament.breakSchedule?.enabled&&<small className="mttBreakSummary"> • {Math.round(tournament.breakSchedule.durationMs/60000)}m break every {Math.round(tournament.breakSchedule.everyMs/60000)}m</small>}
        </p>
        <TournamentFinance tournament={tournament} balance={balance}/>
+       {isHost&&canJoin&&tournament.listed!==false&&<a className="ghost mttFeedLink" href={feedDraft.href} target="_blank" rel="noopener">Post to NetwØrk Feed</a>}
       </div>
       <div className="mttSeatStamp"><small>YOUR SEAT</small><b>TABLE {session.tableNumber}</b><span>SEAT {session.seat}</span></div>
      </section>

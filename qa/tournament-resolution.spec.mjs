@@ -2,6 +2,26 @@ import { test, expect } from '@playwright/test';
 import { reviewAccount } from './poker-review-fixtures.mjs';
 
 for (const viewport of [{width:1440,height:900},{width:390,height:664}]) {
+  test(`a host shares a token-free giveaway and prepares a Feed post at ${viewport.width}px`, async ({ page, context, baseURL }) => {
+    await page.setViewportSize(viewport);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const tournament={status:'lobby',registrationOpen:true,listed:true,finance:null,players:[{id:'host',name:'Host',seat:1}],tables:[]};
+    await page.route('**/api/**',route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/api/auth/me')return route.fulfill({json:reviewAccount});
+      if(path==='/api/tournaments/EVNT03/session')return route.fulfill({json:{tournament,session:{host:true,playerId:'host',tableNumber:1,seat:1}}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto('/#/tournament/EVNT03?token=private-seat');
+    const feed=page.getByRole('link',{name:'Post to NetwØrk Feed'});
+    await expect(feed).toHaveAttribute('href','https://crashout.games/afterhours?tournament=EVNT03');
+    await page.getByRole('button',{name:'Share link'}).click();
+    await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(`${baseURL}/#/tournament/EVNT03`);
+    tournament.listed=false;
+    await expect(feed).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
+
   test(`licensed hosts can review a custom CØIN split at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.addInitScript(() => sessionStorage.setItem('poker.cinema.intro-seen','1'));
@@ -69,3 +89,10 @@ for (const viewport of [{width:1440,height:900},{width:390,height:664}]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(viewport.width);
   });
 }
+
+test('a signed-out tournament invite preserves the registration destination', async ({ page }) => {
+  await page.route('**/api/auth/me', route=>route.fulfill({status:401,json:{}}));
+  await page.goto('/#/tournament/EVNT03');
+  const link=page.getByRole('link',{name:'Log in through CrashØut NetwØrk'});
+  await expect(link).toHaveAttribute('href','/api/auth/crashout/start?next=%23%2Ftournament%2FEVNT03');
+});

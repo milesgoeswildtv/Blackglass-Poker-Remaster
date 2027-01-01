@@ -12,3 +12,5 @@
   .mttLobbyHeader { min-height: 58px; }
   .mttStatusCard .mttSeatStamp { align-self: flex-start; }
 }
+.mttInviteFallback { display: block; margin: 12px auto; }
+.mttFeedLink { display: inline-flex; margin-top: 12px; }
