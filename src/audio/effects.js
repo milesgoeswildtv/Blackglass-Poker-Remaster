@@ -1,11 +1,11 @@
-import { gameplayCues, sampleCounts, styles } from './sound-library.js';
+import { gameplayCues, sampleCounts, samplePath, styles } from './sound-library.js';
 import { createAtmosphere } from './atmosphere.js';
 import { audioDefaults, masterLevel } from './preferences.js';
 
-const priority = new Set(['turn', 'warning', 'allin', 'win', 'split', 'major']);
-const cueGroups = { deal: 'cardsVolume', flip: 'cardsVolume', flop: 'cardsVolume', fold: 'cardsVolume', chips: 'chipsVolume',
-  call: 'chipsVolume', raise: 'chipsVolume', allin: 'chipsVolume', collect: 'chipsVolume', turn: 'alertsVolume', warning: 'alertsVolume' };
-const precache = ['navigate', 'confirm', 'cancel', 'turn', 'warning', 'deal', 'flip', 'check', 'call'];
+const priority = new Set(['allin', 'win', 'split']);
+const cueGroups = { deal: 'cardsVolume', flip: 'cardsVolume', flop: 'cardsVolume', fold: 'cardsVolume',
+  showdown: 'cardsVolume', call: 'chipsVolume', raise: 'chipsVolume', allin: 'chipsVolume',
+  win: 'chipsVolume', split: 'chipsVolume' };
 
 export function createEffects({
   AudioContext = globalThis.AudioContext || globalThis.webkitAudioContext,
@@ -73,7 +73,7 @@ export function createEffects({
   function load(cue, variant) {
     const name = `${cue}-${variant}`;
     if (!buffers.has(name)) {
-      const request = Promise.resolve().then(() => fetcher(`/assets/poker-foley/${name}.mp3`)).then(response => {
+      const request = Promise.resolve().then(() => fetcher(samplePath(cue, variant))).then(response => {
         if (!response.ok) throw Error('Sound file unavailable.');
         return response.arrayBuffer();
       }).then(bytes => context.decodeAudioData(bytes)).catch(() => {
@@ -88,9 +88,10 @@ export function createEffects({
   function warm() {
     if (warmStarted) return;
     warmStarted = true;
-    const cues = [...precache, ...Object.keys(gameplayCues).filter(cue => !precache.includes(cue))];
+    const cues = Object.keys(sampleCounts).sort((a, b) => Number(!gameplayCues[a]) - Number(!gameplayCues[b]));
+    const samples = [1, 2, 3].flatMap(variant => cues.filter(cue => sampleCounts[cue] >= variant).map(cue => [cue, variant]));
     async function worker() {
-      while (cues.length && !disposed) await load(cues.shift(), 1);
+      while (samples.length && !disposed) await load(...samples.shift());
     }
     for (let i = 0; i < 3; i++) void worker();
   }
@@ -131,19 +132,17 @@ export function createEffects({
       (bus === 'interface' ? prefs.interfaceVolume > 0 : prefs.gameEnabled && prefs.gameVolume > 0);
   }
 
-  async function play(cue, { bus = 'game', delay = 0, signal, strength = gameplayCues[cue] ?? .55, accent = true } = {}) {
+  async function play(cue, { bus = 'game', signal, strength = gameplayCues[cue] ?? .55 } = {}) {
     const group = cueGroups[cue];
     if (!sampleCounts[cue] || !canPlay(bus) || signal?.aborted || (group && !prefs[group])) return false;
     const started = now();
-    const scheduled = started + delay;
-    const previous = recent.get(cue) ?? -Infinity;
-    if (Math.abs(scheduled - previous) < 72) return false;
-    recent.set(cue, scheduled);
+    if (bus === 'interface' && started - (recent.get(cue) ?? -Infinity) < 42) return false;
     const variant = (variants.get(cue) ?? 0) % sampleCounts[cue] + 1;
     variants.set(cue, variant);
-    const treatment = styles[prefs.style], styleName = prefs.style;
+    const treatment = styles[prefs.style];
     const buffer = await load(cue, variant);
-    if (!buffer || !canPlay(bus) || signal?.aborted || now() - scheduled > 380) return false;
+    if (!buffer || !canPlay(bus) || signal?.aborted || now() - started > 35) return false;
+    if (bus === 'interface') recent.set(cue, started);
     if (voices.size >= 6) {
       const expendable = [...voices].find(voice => !voice.important);
       if (!priority.has(cue) || !expendable) return false;
@@ -161,7 +160,8 @@ export function createEffects({
     shelf.type = 'highshelf';
     shelf.frequency.value = 2800;
     shelf.gain.value = treatment.presence;
-    const envelope = gain(strength * (group ? prefs[group] : 1), bus === 'interface' ? ui : game);
+    const overlap = bus === 'game' ? 1 / Math.sqrt(1 + .3 * voices.size) : 1;
+    const envelope = gain(strength * overlap * (group ? prefs[group] : 1), bus === 'interface' ? ui : game);
     source.connect(filter);
     filter.connect(shelf);
     shelf.connect(envelope);
@@ -178,11 +178,7 @@ export function createEffects({
       signal?.removeEventListener('abort', cut);
       for (const node of [source, filter, shelf, envelope]) node.disconnect();
     };
-    source.start(context.currentTime + Math.max(0, scheduled - now()) / 1000);
-    if (bus === 'game' && accent && priority.has(cue) && styleName !== 'default') {
-      void play(`accent-${styleName}`, { delay: Math.max(25, scheduled - now() + 43), signal,
-        strength: (cue === 'warning' || cue === 'turn' ? .20 : .30) * (group ? prefs[group] : 1), accent: false });
-    }
+    source.start();
     return true;
   }
 

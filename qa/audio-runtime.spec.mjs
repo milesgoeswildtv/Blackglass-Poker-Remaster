@@ -45,7 +45,7 @@ async function fixture(page, { catalog = false, denyOnce = false, initialMute = 
   const table = reviewState('hand', Date.now());
   await page.addInitScript(({ denyOnce, initialMute }) => {
     if (initialMute) localStorage.setItem('crashout_sfx_muted', '1');
-    window.testAudio = { media: 0, mediaPlay: 0, sources: 0, webAudioMix: 0 };
+    window.testAudio = { media: 0, mediaPlay: 0, sources: 0, webAudioMix: 0, table: [], contacts: [] };
     const OriginalAudio = window.Audio;
     window.Audio = function Audio(...args) {
       window.testAudio.media++;
@@ -59,9 +59,36 @@ async function fixture(page, { catalog = false, denyOnce = false, initialMute = 
       }
       return nativePlay.call(this);
     };
+    const urls = new WeakMap(), buffers = new WeakMap();
+    const read = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function(...args) {
+      const bytes = await read.apply(this, args);
+      urls.set(bytes, this.url);
+      return bytes;
+    };
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function(bytes, ...args) {
+      const buffer = await decode.call(this, bytes, ...args);
+      buffers.set(buffer, urls.get(bytes));
+      return buffer;
+    };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(...args) {
+      const animation = animate.apply(this, args);
+      const label = this.matches('.bgFlyingPiece--chip') ? 'chip' : this.closest('.ftp3Board') ? 'board' : null;
+      if (label) animation.finished.then(() => {
+        window.testAudio.contacts.push({ label, time: performance.now() });
+      }, () => {});
+      return animation;
+    };
     const nativeStart = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function start(...args) {
       window.testAudio.sources++;
+      const url = buffers.get(this.buffer);
+      if (url?.includes('/poker-foley/table/')) window.testAudio.table.push({
+        cue: url.split('/').at(-1).replace(/-\d+\.mp3$/, ''), time: performance.now(),
+        check: Array.from(document.querySelectorAll('[data-bg-action]')).some(node => node.textContent === 'Check')
+      });
       return nativeStart.apply(this, args);
     };
     const Context = window.AudioContext || window.webkitAudioContext;
@@ -217,31 +244,168 @@ test('missing audio and an unavailable catalog report errors and offer recovery'
   await expect(dialog.getByText('Now playing', { exact: true })).toBeVisible();
 });
 
-test('live effects play after activation and replaying the same actions after reconnect stays silent', async ({ page }) => {
-  const table = await fixture(page);
+const send = (page, state) => page.evaluate(value => window.qaSockets.at(-1).onmessage({
+  data: JSON.stringify({ type: 'state', state: value })
+}), state);
+const played = page => page.evaluate(() => window.testAudio.table.map(event => event.cue));
+const action = (state, id, player, type) => ({
+  id, playerId: player.id, type, handNumber: state.handNumber, street: state.street
+});
+
+async function openFelt(page, table, unlock = true) {
   await page.goto(`/#/table/${code}?token=${token}`);
-  const control = page.getByRole('button', { name: 'Appearance', exact: true });
-  await expect(control).toBeVisible();
-  expect(await page.evaluate(() => window.testAudio.sources)).toBe(0);
-  await control.click();
-  await page.getByRole('dialog', { name: 'Appearance', exact: true }).getByRole('button', { name: 'Cancel' }).click();
-  await expect.poll(() => page.evaluate(() => window.qaSockets.length)).toBe(1);
-  table.turnDeadline = Date.now() + 20000;
-  const send = state => page.evaluate(value => window.qaSockets.at(-1).onmessage({ data: JSON.stringify({ type: 'state', state: value }) }), state);
-  await send(table);
-  // Let the user-triggered interface sample clear before observing gameplay audio.
-  await expect.poll(() => page.evaluate(() => window.testAudio.sources)).toBeGreaterThan(0);
-  await page.waitForTimeout(250);
-  const before = await page.evaluate(() => window.testAudio.sources);
-  table.actionLog = [{ id: 'new-check', handNumber: table.handNumber, at: Date.now(), type: 'check' }];
-  await send(table);
-  await expect.poll(() => page.evaluate(() => window.testAudio.sources)).toBe(before + 1);
-  await send(table);
+  await expect(page.locator('.ftp3Stage')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.qaSockets.at(-1)?.readyState)).toBe(1);
+  await send(page, table);
+  if (unlock) {
+    const loaded = page.waitForResponse(response => response.url().includes('/poker-foley/table/raise-1.mp3'));
+    await page.keyboard.press('Shift');
+    await loaded;
+  }
+}
+
+test('a local action waits for acceptance, reaches the chip contact, and plays once across POST and WebSocket', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const table = await fixture(page);
+  table.tableRevision = 1;
+  const hero = table.players[0];
+  await openFelt(page, table);
+  let accept;
+  const server = new Promise(resolve => { accept = resolve; });
+  let request;
+  await page.route(`**/api/tables/${code}/action`, async route => {
+    if (route.request().postDataJSON().type !== 'call') return route.fallback();
+    request = route;
+    await server;
+  });
+  await page.getByRole('button', { name: /^Call / }).click();
+  await expect.poll(() => Boolean(request)).toBe(true);
+  expect(await played(page)).toEqual([]);
+  const confirmed = { ...table, tableRevision: 2, actionLog: [action(table, 'hero-call', hero, 'call')],
+    players: table.players.map((player, i) => i === 0 ? { ...player, bet: 480, chips: 2020, turn: false } :
+      i === 1 ? { ...player, turn: true } : player) };
+  await request.fulfill({ json: confirmed });
+  accept();
+  await expect(page.locator('.bgFlyingPiece--chip')).toHaveCount(1);
+  expect(await played(page)).toEqual([]);
+  await send(page, confirmed);
+  await send(page, table); // A belated older HTTP/WS state cannot undo the call.
+  await expect.poll(() => played(page)).toEqual(['call']);
+  const [contact, source] = await page.evaluate(() => [window.testAudio.contacts[0], window.testAudio.table[0]]);
+  expect(source.time - contact.time).toBeGreaterThanOrEqual(0);
+  expect(source.time - contact.time).toBeLessThan(35);
+  await expect(page.locator('.bgHeroBet')).toContainText('480');
+  await page.waitForTimeout(280);
+  expect(await played(page)).toEqual(['call']);
+});
+
+test('animated runout reveals separate streets, then real cards, split and side awards', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const table = await fixture(page);
+  Object.assign(table, { tableRevision: 1, board: [], street: 'preflop' });
+  await openFelt(page, table);
+  const result = reviewState('showdown');
+  result.tableRevision = 2;
+  result.actionLog = [action(table, 'shove', table.players[3], 'allin')];
+  await send(page, result);
+  await expect(page.locator('.ftp3Stage')).toHaveAttribute('data-street', 'showdown');
+  const river = page.locator('.ftp3Board .card').last();
+  expect(await river.evaluate(element => Number(getComputedStyle(element).opacity))).toBe(0);
+  await expect.poll(() => played(page)).toEqual(['allin', 'flop', 'flip', 'flip', 'showdown', 'split', 'win']);
+  await expect(river).toHaveCSS('opacity', '1');
+  await expect(page.locator('.ftp3SidePots')).toContainText('MAIN · SPLIT');
+  await expect(page.locator('.ftp3SidePots')).toContainText('SIDE 1');
+  await send(page, result);
+  await page.waitForTimeout(280);
+  expect(await played(page)).toHaveLength(7);
+});
+
+test('rapid remote checks in reduced motion sound at their labels and reconnect seeds silently', async ({ page }) => {
+  const table = await fixture(page);
+  Object.assign(table, { tableRevision: 1, street: 'flop', board: table.board.slice(0, 3) });
+  await openFelt(page, table);
+  const first = action(table, 'check-a', table.players[1], 'check');
+  const second = action(table, 'check-b', table.players[4], 'check');
+  const checked = { ...table, tableRevision: 2, actionLog: [first] };
+  await send(page, checked);
+  await expect.poll(() => played(page)).toEqual(['check']);
+  await send(page, { ...checked, tableRevision: 3, actionLog: [first, second] });
+  await expect.poll(() => played(page)).toEqual(['check', 'check']);
+  expect(await page.evaluate(() => window.testAudio.table.every(event => event.check))).toBe(true);
+  await expect(page.locator('.bgFlyingPiece')).toHaveCount(0);
   await page.evaluate(() => window.qaSockets.at(-1).close());
   await expect.poll(() => page.evaluate(() => window.qaSockets.length)).toBe(2);
-  await send(table);
-  await send(table);
-  await page.waitForTimeout(240);
-  expect(await page.evaluate(() => window.testAudio.sources)).toBe(before + 1);
-  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(0);
+  const settled = { ...reviewState('showdown'), tableRevision: 4 };
+  await send(page, settled);
+  await send(page, settled);
+  await expect(page.locator('.ftp3Board .card')).toHaveCount(5);
+  await page.waitForTimeout(260);
+  expect(await played(page)).toEqual(['check', 'check']);
+});
+
+test('touch unlock discards past cues, uncontested payout skips reveal, and background cancels pending motion', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: phone, isMobile: true, hasTouch: true, reducedMotion: 'no-preference' });
+  try {
+    const table = await fixture(page);
+    table.tableRevision = 1;
+    await openFelt(page, table, false);
+    const first = action(table, 'before-unlock', table.players[1], 'check');
+    await send(page, { ...table, tableRevision: 2, actionLog: [first] });
+    await expect(page.locator('[data-bg-action="before-unlock"]')).toBeVisible();
+    expect(await played(page)).toEqual([]);
+    const loaded = page.waitForResponse(response => response.url().includes('/poker-foley/table/win-1.mp3'));
+    await page.touchscreen.tap(170, 80);
+    await loaded;
+    expect(await played(page)).toEqual([]);
+    const fold = action(table, 'fold', table.players[1], 'fold');
+    const result = { ...table, tableRevision: 3, actionLog: [first, fold], street: 'showdown', lastResult: {
+      pots: [{ amount: 120, winnerIds: [table.players[2].id] }], uncontested: true, revealed: []
+    }, players: table.players.map((player, index) => index === 1 ? { ...player, folded: true } : player) };
+    await send(page, result);
+    await expect.poll(() => played(page)).toEqual(['fold', 'win']);
+    const next = { ...table, handNumber: table.handNumber + 1, tableRevision: 4, street: 'preflop', board: [], actionLog: [] };
+    await send(page, next);
+    await expect(page.locator('.bgFlyingPiece--card')).toHaveCount(16);
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(page.locator('.bgFlyingPiece')).toHaveCount(0);
+    await page.evaluate(() => {
+      delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await send(page, { ...next, tableRevision: 5 });
+    await page.waitForTimeout(450);
+    expect(await played(page)).toEqual(['fold', 'win']);
+  } finally {
+    await page.close();
+  }
+});
+
+test('moving to another table cancels an in-flight chip cue', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const table = await fixture(page);
+  table.tableRevision = 1;
+  await openFelt(page, table);
+  const newCode = 'QA2NEW';
+  const other = { ...reviewState('showdown'), code: newCode, tableRevision: 1 };
+  await page.route(`**/api/tables/${newCode}**`, route => route.fulfill({ json: other }));
+  const next = { ...table, tableRevision: 2,
+    actionLog: [action(table, 'remote-shove', table.players[3], 'allin')] };
+  // Switch the hash in the same frame that presents the accepted action.
+  await page.evaluate(({ next, newCode, token }) => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.bgFlyingPiece--chip')) {
+        observer.disconnect();
+        location.hash = `#/table/${newCode}?token=${token}`;
+      }
+    });
+    observer.observe(document.querySelector('main'), { childList: true, subtree: true });
+    window.qaSockets.at(-1).onmessage({ data: JSON.stringify({ type: 'state', state: next }) });
+  }, { next, newCode, token });
+  await expect(page.locator('.ftp3HeaderBrand')).toContainText(newCode);
+  await expect(page.locator('.ftp3Stage')).toHaveAttribute('data-street', 'showdown');
+  await page.waitForTimeout(450);
+  expect(await played(page)).toEqual([]);
 });

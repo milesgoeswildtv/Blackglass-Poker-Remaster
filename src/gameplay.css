@@ -158,12 +158,12 @@ body:has(.gameplayV3Page),body:has(.pregameTablePage){margin:0;background:var(--
 
 .ftp3SeatUnit{position:absolute!important;inset:0!important;z-index:22!important;pointer-events:none!important}
 .ftp3SeatUnit>.ftp3Seat{left:clamp(calc(50% - var(--ftp-frame-half) + var(--ftp-safe-left) + var(--ftp-seat-left-clearance)),var(--seat-x),calc(50% + var(--ftp-frame-half) - var(--ftp-safe-right) - var(--ftp-seat-right-clearance)))!important;top:var(--seat-y)!important;width:20%!important;z-index:22!important}
-.ftp3SeatUnit>.ftp3Bet{left:clamp(calc(50% - var(--ftp-frame-half) + var(--ftp-safe-left) + var(--ftp-bet-clearance)),var(--bet-x),calc(50% + var(--ftp-frame-half) - var(--ftp-safe-right) - var(--ftp-bet-clearance)))!important;top:var(--bet-y)!important;z-index:15!important;transform:translate(-50%,-50%)!important}
+.ftp3SeatUnit>:is(.ftp3Bet,.bgBetTarget){left:clamp(calc(50% - var(--ftp-frame-half) + var(--ftp-safe-left) + var(--ftp-bet-clearance)),var(--bet-x),calc(50% + var(--ftp-frame-half) - var(--ftp-safe-right) - var(--ftp-bet-clearance)))!important;top:var(--bet-y)!important;z-index:15!important;transform:translate(-50%,-50%)!important}
 .ftp3SeatUnit[data-seat="0"]>.ftp3Seat{top:calc(var(--seat-y) + 2.5%)!important;width:18%!important}
 .ftp3SeatUnit[data-seat="1"]>.ftp3Seat,.ftp3SeatUnit[data-seat="3"]>.ftp3Seat,.ftp3SeatUnit[data-seat="5"]>.ftp3Seat{transform:translate(-42%,-50%)!important}
 .ftp3SeatUnit[data-seat="2"]>.ftp3Seat,.ftp3SeatUnit[data-seat="4"]>.ftp3Seat,.ftp3SeatUnit[data-seat="6"]>.ftp3Seat{transform:translate(-58%,-50%)!important}
 .ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="5"]>.ftp3Seat,.ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="6"]>.ftp3Seat{top:72.5%!important}
-.ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="5"]>.ftp3Bet,.ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="6"]>.ftp3Bet{top:67%!important}
+.ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="5"]>.ftp3Bet,.ftp3Stage[data-opponents="7"] .ftp3SeatUnit[data-seat="6"]>:is(.ftp3Bet,.bgBetTarget){top:67%!important}
 .ftp3Seat{
   position:absolute;
   z-index:18;
@@ -327,3 +327,5 @@ body:has(.gameplayV3Page),body:has(.pregameTablePage){margin:0;background:var(--
   .ftp3Hero{bottom:18.2dvh!important;width:min(28vw,240px)!important}
   .ftp3Avatar{width:28px!important}
 }
+
+.bgBetTarget { position: absolute; width: 0; height: 0; pointer-events: none; }

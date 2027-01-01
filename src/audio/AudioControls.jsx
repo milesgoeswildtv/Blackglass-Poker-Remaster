@@ -156,9 +156,8 @@ export function AudioSettings({ openStation }) {
           </select>
         </label>
         <button type="button" className="pokerSecondary" disabled={!prefs.gameEnabled || prefs.sfxMuted || prefs.masterMuted || !prefs.masterVolume || !prefs.gameVolume}
-          onClick={() => void tableCue('turn')}>Preview sound</button>
+          onClick={() => void tableCue('check')}>Preview sound</button>
       </div>
-      <Toggle checked={prefs.ducking} onChange={ducking => update({ ducking })}>Lower station volume briefly for my turn alerts</Toggle>
     </fieldset>
     <fieldset><legend>Club atmosphere</legend>
       <Toggle checked={prefs.ambienceEnabled} onChange={ambienceEnabled => update({ ambienceEnabled })}>Private room ambience</Toggle>
@@ -169,7 +168,6 @@ export function AudioSettings({ openStation }) {
     <fieldset><legend>Table sound balance</legend>
       <Volume label="Card sounds" value={prefs.cardsVolume} onChange={cardsVolume => update({ cardsVolume })}/>
       <Volume label="Chip sounds" value={prefs.chipsVolume} onChange={chipsVolume => update({ chipsVolume })}/>
-      <Volume label="Turn and timer alerts" value={prefs.alertsVolume} onChange={alertsVolume => update({ alertsVolume })}/>
     </fieldset>
     <fieldset><legend>{STATION_NAME}</legend>
       <StationBasic station={station} state={state}/>

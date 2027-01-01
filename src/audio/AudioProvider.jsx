@@ -22,18 +22,12 @@ export function PokerAudioProvider({ children }) {
   const [view, setView] = useState(null);
   const dialog = useRef(null);
   const trigger = useRef(null);
-  const duckTimer = useRef(null);
-  const duck = useRef(1);
 
   const apply = useCallback((next, { persist = true } = {}) => {
     current.current = next;
     setPrefs(next);
     effects.update(next);
-    if (!next.ducking) {
-      clearTimeout(duckTimer.current);
-      duck.current = 1;
-    }
-    station.setMix({ master: masterLevel(next), duck: duck.current });
+    station.setMix({ master: masterLevel(next) });
     if (persist) {
       try { localStorage.setItem(audioPreferenceKey, JSON.stringify(next)); } catch { /* Keep the session values. */ }
     }
@@ -77,7 +71,6 @@ export function PokerAudioProvider({ children }) {
       try {
         if (telegram?.initData) telegram.offEvent?.('activated', wake);
       } catch { /* The Mini App may be closing. */ }
-      clearTimeout(duckTimer.current);
       station.destroy();
       effects.dispose();
     };
@@ -96,18 +89,7 @@ export function PokerAudioProvider({ children }) {
     void effects.play(cue, { bus: 'interface' });
   }, [effects]);
 
-  const tableCue = useCallback(async (cue, options) => {
-    const played = await effects.play(cue, options);
-    if (!played || options?.signal?.aborted || !current.current.ducking || (cue !== 'turn' && cue !== 'warning') ||
-      station.getSnapshot().status !== 'playing') return;
-    duck.current = .75;
-    station.setMix({ master: masterLevel(current.current), duck: duck.current });
-    clearTimeout(duckTimer.current);
-    duckTimer.current = setTimeout(() => {
-      duck.current = 1;
-      station.setMix({ master: masterLevel(current.current) });
-    }, 630);
-  }, [effects, station]);
+  const tableCue = useCallback((cue, options) => effects.play(cue, options), [effects]);
 
   const open = useCallback((requestedView, opener) => {
     trigger.current = opener || null;
