@@ -43,4 +43,29 @@ for (const viewport of [{width:1440,height:900},{width:390,height:664}]) {
     await expect(page).toHaveURL(/#\/tournament\/EVNT01$/);
     expect(created).toMatchObject({mode:'coin',buyIn:1000,maxPlayers:10,shares:[5000,3000,2000],requestId:expect.any(String)});
   });
+
+  test(`recovery and confirmed refunds update the existing tournament screen at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => sessionStorage.setItem('poker.cinema.intro-seen','1'));
+    await page.route('https://telegram.org/js/**', route=>route.fulfill({body:''}));
+    const session={playerId:'seat',provisioned:true,tableNumber:1,seat:1};
+    const finance={status:'committed',pool:200,buyIn:100,awards:[]};
+    let tournament={status:'recovering',finance,recovery:{status:'holding'},players:[]};
+    await page.route('**/api/**',route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/api/auth/me')return route.fulfill({json:reviewAccount});
+      if(path==='/api/coin-wallet')return route.fulfill({json:{balance:1000}});
+      if(path==='/api/tournaments/EVNT02/session')return route.fulfill({json:{tournament,session}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto('/#/tournament/EVNT02?token=test-seat-token');
+    await expect(page.getByRole('heading',{name:'Gameplay suspended.'})).toBeVisible();
+    tournament={...tournament,recovery:{status:'review'}};
+    await expect(page.getByText('The tournament is awaiting an operator review.')).toBeVisible();
+    tournament={...tournament,status:'cancelling'};
+    await expect(page.getByRole('heading',{name:'Cancellation in progress.'})).toBeVisible();
+    tournament={...tournament,status:'ended',cancelled:true,finance:{...finance,status:'refunded',pool:0}};
+    await expect(page.getByText('Buy-ins refunded to CrashØut NetwØrk.')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
 }

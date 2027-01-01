@@ -507,6 +507,18 @@ try {
   await Promise.all(participating.map(connectRoom));
   result.reconnects++;
   evidence('seat-recovered', { code: room.code });
+  if(process.env.BREAKPOINT_ACTIVE_SESSION_CHECK==='1'){
+    const expired=await worker.accountCookie(owner,{expired:true});
+    await request({...owner,cookie:expired},'/api/auth/me',undefined,[401]);
+    const logout=await fetch(worker.origin+'/api/auth/logout',{method:'POST',headers:{cookie:owner.cookie}});
+    assert.equal(logout.status,200);
+    assert.match(logout.headers.get('set-cookie'),/Max-Age=0/i);
+    await logout.body?.cancel();
+    const cookie=await worker.accountCookie(owner);
+    const restored=await request({...owner,cookie},'/api/auth/me');
+    assert.equal(restored.value.identity.providerId,owner.id);
+    evidence('session-renewed', { expiredDenied: true });
+  }
 
   const running = new Set(participating);
   worker.loseResponse('settle',command=>Array.isArray(command.placements));

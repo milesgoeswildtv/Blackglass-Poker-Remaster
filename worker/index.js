@@ -43,7 +43,10 @@ export class PokerTable{
  markVoluntary(p,type,raises=false){const d=this.data;if(d.street!=='preflop')return;if(type==='call'||type==='raise'||type==='allin')p.vpipThisHand=true;if(raises)p.pfrThisHand=true}
  draw(){const c=this.data.deck.pop();if(!c)throw Error('Deck exhausted unexpectedly.');return c}
  burn(){const c=this.draw();(this.data.burned??=[]).push(c);return c}
- verifyDeck(){return assertDeckIntegrity(this.data,RANKS,SUITS)}
+verifyDeck({includeLegacy=false}={}){
+ const data=includeLegacy&&!this.data.fairness?{...this.data,fairness:{}}:this.data;
+ return assertDeckIntegrity(data,RANKS,SUITS);
+}
  fairnessSnapshot(){const d=this.data;return{handNumber:d.handNumber||0,algorithm:'CSPRNG Fisher-Yates with rejection sampling',freshDeckPerHand:true,deckCommitment:d.fairness?.commitment||null,accountedCards:52,deckRemaining:d.deck?.length||0,burnedCards:d.burned?.length||0,verified:this.verifyDeck()}}
  recordHand(result){const d=this.data,entry={...result,handNumber:d.handNumber||0,finishedAt:Date.now()};d.lastResult=entry;d.handHistory=[entry,...(d.handHistory||[])].slice(0,HISTORY_LIMIT);return entry}
  beginShowdown(result){const d=this.data;this.clearTurnClock();for(const p of d.players)if(p.cards?.length===2)p.stats.handsPlayed++;this.finalizeStats(result);this.recordHand(result);d.street='showdown';d.phaseDeadline=Date.now()+SHOWDOWN_MS;d.message=result.summary||'Showdown.';this.state.storage.setAlarm(d.phaseDeadline)}

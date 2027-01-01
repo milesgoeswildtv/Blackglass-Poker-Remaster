@@ -74,7 +74,10 @@ export async function gatePokerRequest(req,env){
  let body={},needsBody=!!field||isAction||isRecover;
  if(needsBody)try{body=await req.clone().json()}catch{}
  let profile=null;
- if(field||isAction){
+ // NetwØrk tournament entry already has the verified display profile in the
+ // signed session. Resolve the account link once and use the ledger for funds.
+ const networkTournamentJoin=field==='name'&&identity.provider==='network'&&u.pathname.startsWith('/api/tournaments/');
+ if((field&&!networkTournamentJoin)||isAction){
   try{profile=await accountRequest(env,identity,'/profile')}catch(error){return{response:json({error:error.message||'Account unavailable.'},error.status||503)}}
  }
  const canonicalId=profile?.canonicalId??await resolveAccountId(env,identity.id);

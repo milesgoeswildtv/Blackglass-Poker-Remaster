@@ -55,6 +55,10 @@ export function coinTerms(env) {
   return callGateway(env, { operation: 'coin-terms' });
 }
 
+export function tournamentOperations(env) {
+  return callGateway(env, { operation: 'tournament-operations' });
+}
+
 // The command identity stays stable across Worker restarts and ambiguous network timeouts.
 export async function commandId(fields) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(fields))));

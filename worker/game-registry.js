@@ -64,6 +64,17 @@ export class GameRegistry{
    const kind=cleanKind(u.searchParams.get('kind')),code=cleanCode(u.searchParams.get('code'));if(!kind||!code)return json({error:'Valid game kind and code required.'},400);const game=await this.get(kind,code);return game?json({game:compactRecord(game)}):json({error:'Game is not indexed.'},404)
   }
   if(u.pathname==='/list'&&req.method==='GET'){const games=await this.list();return json({games,count:games.length})}
+  if(u.pathname==='/operations-index'&&req.method==='GET'){
+   const after=u.searchParams.get('after');
+   if(after&&!/^game:(table|tournament):[A-Z0-9]{6}$/.test(after))return json({error:'Invalid cursor.'},400);
+   const limit=20,rows=await this.ctx.storage.list({prefix:PREFIX,startAfter:after??undefined,limit});
+   const games=Array.from(rows.values()).filter(game=>!terminal(game.status)||
+    game.finalSnapshot?.financialReview||
+    Number(game.finishedAt||game.endedAt)>=Date.now()-3600_000)
+    .map(({kind,code})=>({kind,code}));
+   const cursor=rows.size===limit?Array.from(rows.keys()).at(-1):null;
+   return json({games,cursor});
+  }
   return json({error:'Not found.'},404)
  }
 }

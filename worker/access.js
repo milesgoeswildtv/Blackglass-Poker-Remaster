@@ -3,6 +3,7 @@ import { pokerNetworkAccount } from './network-host-access.js';
 import{authenticatedIdentity}from'./auth.js';
 import{isTerminalGameStatus}from'./game-registry.js';
 import{MTT_MAX_PLAYERS}from'./mtt.js';
+import { tournamentOperations } from './coin-tables.js';
 
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store',...headers}})}
 async function digest(value){const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(value||''))));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
@@ -18,7 +19,35 @@ async function logAdminGameEvent(env,{kind,code,action,result,note}={}){try{retu
 async function refreshedGames(env){const listed=await callGameRegistry(env,'/list',{method:'GET'}),games=Array.isArray(listed.games)?listed.games:[],active=games.filter(g=>!isTerminalGameStatus(g.status));await Promise.allSettled(active.map(g=>snapshotGame(env,g.kind,g.code)));return (await callGameRegistry(env,'/list',{method:'GET'})).games||[]}
 function cleanCode(value){return String(value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}
 function cleanKind(value){return value==='tournament'?'tournament':value==='table'?'table':null}
-function adminAllowed(req,env){const expected=String(env?.ACCESS_ADMIN_SECRET||''),header=String(req.headers.get('authorization')||''),token=header.startsWith('Bearer ')?header.slice(7):String(req.headers.get('x-crashout-admin-key')||'');return!!expected&&token===expected}
+function adminAllowed(req,env,recoveryCancel=false){const expected=String((recoveryCancel?env?.CRASHOUT_RECOVERY_ADMIN_SECRET:env?.ACCESS_ADMIN_SECRET)||''),header=String(req.headers.get('authorization')||''),token=header.startsWith('Bearer ')?header.slice(7):String(req.headers.get('x-crashout-admin-key')||'');return!!expected&&(!recoveryCancel||expected.length>=32)&&token===expected}
+async function operations(req,env,url){
+ const key=env.FOLDED_OPERATIONS_SECRET;
+ if(!key||key.length<32||req.headers.get('authorization')!==`Bearer ${key}`)return json({error:'Operations access required.'},403);
+ const after=url.searchParams.get('after');
+ const [page,ledger]=await Promise.all([
+  callGameRegistry(env,'/operations-index'+(after?'?after='+encodeURIComponent(after):''),{method:'GET'}),
+  after?null:tournamentOperations(env).catch(()=>null),
+ ]);
+ const now=Date.now();
+ const games=await Promise.all(page.games.map(async ({kind,code})=>{
+  try{
+   const summary=await adminGameSummary(env,kind,code);
+   let registration=null;
+   if(kind==='tournament'){
+    const response=await gameObject(env,kind,code).fetch('https://game.internal/operations-registration');
+    if(response.ok)registration=await response.json();
+   }
+   const inactiveMs=summary.lastActivityAt?Math.max(0,now-summary.lastActivityAt):null;
+   return {kind,code,status:summary.status,inactiveMs,registration,
+    recovery:summary.recoveryDetails?.status??null,recoveryNextAt:summary.recoveryDetails?.nextAt??null,
+    finance:summary.financialReview?{
+     action:summary.financialReview.action??'settle',attempts:summary.financialReview.attempts??null,
+     nextAt:summary.financialReview.nextAt??null,
+    }:null};
+  }catch{return {kind,code,unavailable:true}}
+ }));
+ return json({checkedAt:now,cursor:page.cursor,ledger,games},!after&&!ledger?503:200);
+}
 export async function handleAccessApi(req,env){
  const u=new URL(req.url);if(!u.pathname.startsWith('/api/access/'))return null;
  if(!/^\/api\/access\/admin\/games(?:\/|$)/.test(u.pathname)&&!['/api/access/shyst-admin/redeem','/api/access/admin/keys','/api/access/admin/player-return'].includes(u.pathname))return json({error:'Not found.'},404);
@@ -56,6 +85,7 @@ export async function handleAccessApi(req,env){
   if(u.pathname==='/api/access/admin/games'&&req.method==='GET'){
    if(!adminAllowed(req,env))return json({error:'Admin access required.'},403);if(!env?.GAME_REGISTRY)return json({error:'Game registry is not configured.'},503);return json({games:await refreshedGames(env)})
   }
+  if(u.pathname==='/api/access/admin/games/operations'&&req.method==='GET')return await operations(req,env,u);
   if(u.pathname==='/api/access/admin/games/lookup'&&req.method==='POST'){
    if(!adminAllowed(req,env))return json({error:'Admin access required.'},403);const code=cleanCode(body.code),requested=cleanKind(body.kind);if(code.length!==6)return json({error:'Valid six-character game code required.'},400);const kinds=requested?[requested]:['table','tournament'],found=[];
    for(const kind of kinds)try{const summary=await adminGameSummary(env,kind,code);await recordGame(env,{kind,code,hostAccountId:summary.hostAccountId,hostName:summary.hostName,status:summary.status});await callGameRegistry(env,'/snapshot',{body:{kind,code,summary}});found.push(summary)}catch(error){if(error.status!==404)console.error('admin_game_lookup_failed',{kind,code,error:error.message})}
@@ -63,9 +93,22 @@ export async function handleAccessApi(req,env){
   }
   const adminGameMatch=u.pathname.match(/^\/api\/access\/admin\/games\/(table|tournament)\/([A-Z0-9]{6})(?:\/(control))?$/i);
   if(adminGameMatch){
-   if(!adminAllowed(req,env))return json({error:'Admin access required.'},403);const kind=adminGameMatch[1].toLowerCase(),code=adminGameMatch[2].toUpperCase(),control=adminGameMatch[3];
+   const kind=adminGameMatch[1].toLowerCase(),code=adminGameMatch[2].toUpperCase(),control=adminGameMatch[3];
+   const action=control&&req.method==='POST'?String(body.action||'').toLowerCase():'';
+   if(!adminAllowed(req,env,action==='recovery-cancel'))return json({error:'Admin access required.'},403);
    if(!control&&req.method==='GET'){const summary=await snapshotGame(env,kind,code);return json({game:summary})}
-   if(control&&req.method==='POST'){const action=String(body.action||'').toLowerCase();if(!['pause','resume','end'].includes(action))return json({error:'Action must be pause, resume, or end.'},400);const stub=gameObject(env,kind,code),path=kind==='table'?'/admin-control':'/'+action,response=await stub.fetch(new Request('https://game.internal'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(kind==='table'?{action}:{now:Date.now()})})),result=await response.json().catch(()=>({}));await logAdminGameEvent(env,{kind,code,action,result:response.ok?'success':'failed',note:response.ok?'':String(result.error||'').slice(0,240)});if(!response.ok)return json({error:result.error||'Admin control failed.',details:result},response.status);const summary=await snapshotGame(env,kind,code);return json({ok:true,action,game:summary})}
+   if(control&&req.method==='POST'){
+    const allowed=kind==='tournament'?['pause','resume','end','recovery-begin','recovery-retry','recovery-cancel','funding-retry']:['pause','resume','end'];
+    if(!allowed.includes(action))return json({error:'Unknown game control.'},400);
+    const stub=gameObject(env,kind,code),path=kind==='table'?'/admin-control':'/'+action;
+    const args=kind==='table'?{action}:{now:Date.now(),incident:body.incident,decision:body.decision};
+    const response=await stub.fetch(new Request('https://game.internal'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(args)}));
+    const result=await response.json().catch(()=>({}));
+    await logAdminGameEvent(env,{kind,code,action,result:response.ok?'success':'failed',note:response.ok?String(body.incident||'').slice(0,36):String(result.error||'').slice(0,240)});
+    if(!response.ok)return json({error:result.error||'Admin control failed.',details:result},response.status);
+    const summary=await snapshotGame(env,kind,code);
+    return json({ok:true,action,game:summary},response.status);
+   }
    return json({error:'Method not allowed.'},405)
   }
   return json({error:'Not found.'},404)

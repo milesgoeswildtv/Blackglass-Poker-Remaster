@@ -34,16 +34,16 @@ trap cleanup EXIT
 docker network create --label folded.breakpoint=true "$network" >/dev/null
 docker run --detach --rm --network "$network" --name "$db" --label folded.breakpoint=true \
   -e POSTGRES_HOST_AUTH_METHOD=trust postgres:15-alpine >/dev/null
-for attempt in $(seq 1 40); do
-  if docker exec "$db" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+for attempt in $(seq 1 60); do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 0.5
 done
-psql=(docker exec -i "$db" psql -Xq -U postgres -d postgres -v ON_ERROR_STOP=1)
+psql=(docker exec -i "$db" psql -Xq -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1)
 {
-  "${psql[@]}" < "$script_dir/local-db.sql"
+  "${psql[@]}" < "$script_dir/local-db.sql" || exit 1
   for file in "$network_repo"/supabase/migrations/*.sql; do
     printf '%s\n' "$(basename "$file")"
-    "${psql[@]}" < "$file"
+    "${psql[@]}" < "$file" || exit 1
   done
 } > "$state_dir/migrations.log" 2>&1 || {
   tail -35 "$state_dir/migrations.log" >&2

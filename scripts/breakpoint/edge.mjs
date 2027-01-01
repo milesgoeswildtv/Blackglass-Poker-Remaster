@@ -17,7 +17,7 @@ async function localPort() {
   return port;
 }
 
-export async function startEdge(db, network, output) {
+export async function startEdge(db, network, output, { webhookSecret } = {}) {
   assert.equal(new URL(db.restUrl).hostname, '127.0.0.1');
   const proxy = httpServer((request, response) => {
     if (!request.url.startsWith('/rest/v1/')) {
@@ -41,6 +41,7 @@ export async function startEdge(db, network, output) {
     ...process.env, SUPABASE_URL: 'http://127.0.0.1:' + proxy.address().port, SUPABASE_SERVICE_ROLE_KEY: db.jwt('service_role'),
     CRASHOUT_POKER_ADAPTER_KEY_SHA256: createHash('sha256').update(key).digest('hex'),
     NO_PROXY: '127.0.0.1,localhost',
+    ...(webhookSecret ? { NETWORK_STRIPE_MODE: 'test', NETWORK_STRIPE_POKER_WEBHOOK_SECRET: webhookSecret } : {}),
   };
   const procs = [];
   const urls = {};
@@ -54,13 +55,15 @@ export async function startEdge(db, network, output) {
   try {
     const deno = process.env.BREAKPOINT_DENO ?? execFileSync('npm', ['exec', '--yes', '--package=deno', '--', 'which', 'deno'],
       { encoding: 'utf8' }).trim();
-    for (const name of ['network-game-events', 'poker-host-access']) {
+    const functions = ['network-game-events', 'poker-host-access'];
+    if (webhookSecret) functions.push('poker-host-webhook');
+    for (const name of functions) {
       const port = await localPort();
       const bootstrap = fileURLToPath(new URL('./edge-bootstrap.mjs', import.meta.url));
       const source = pathToFileURL(join(network, 'supabase/functions', name, 'index.ts')).href;
       const lifeline = spawn(deno, ['run', '--no-lock', '--node-modules-dir=none',
         '--allow-import=esm.sh', '--allow-net=127.0.0.1', '--allow-read=' + join(network, 'supabase/functions'),
-        '--allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,CRASHOUT_POKER_ADAPTER_KEY_SHA256',
+        '--allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,CRASHOUT_POKER_ADAPTER_KEY_SHA256,NETWORK_STRIPE_MODE,NETWORK_STRIPE_POKER_WEBHOOK_SECRET',
         bootstrap, source, String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       procs.push(lifeline);
       const log = createWriteStream(join(output, name + '.log'));
@@ -80,5 +83,6 @@ export async function startEdge(db, network, output) {
     stop();
     throw error;
   }
-  return { key, authSecret, coinUrl: urls['network-game-events'], accessUrl: urls['poker-host-access'], stop };
+  return { key, authSecret, coinUrl: urls['network-game-events'], accessUrl: urls['poker-host-access'],
+    webhookUrl: urls['poker-host-webhook'], stop };
 }

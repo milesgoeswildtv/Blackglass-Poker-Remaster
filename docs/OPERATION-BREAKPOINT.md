@@ -1,5 +1,84 @@
 # FØLDED · Operation Breakpoint
 
+## Final phase
+
+**Production launch certification remains on hold.** The isolated recovery and mixed workload passed after a checkpoint validation correction. Hosted OAuth, Stripe Test Mode, hosted capacity and the continuous 24-hour active-game soak still require verification. No production deployment, real payment, or production stress test was performed. The work builds on FØLDED `2264d93` and CRASHØUT NETWØRK `80b6003`.
+
+### Tournament recovery
+
+- An unstarted funded lobby can be canceled before registration locks. The existing 30-minute funded registration deadline also cancels an expired lobby. NetwØrk returns all remaining buy-ins and FØLDED records cancellation notices in the affected account inboxes. Opted-in Telegram notifications use the existing delivery channel.
+- An active incident freezes coordinator gameplay and child tables. The existing Durable Object state holds the deck, player cards, committed chips, seating, action history and game deadlines. Recovery restores the original hand and remaining time. A recovered manually paused tournament stays paused. A restarted tournament reconciles child state before resuming.
+- The coordinator checks active checkpoints every 45 seconds. It makes three automatic recovery attempts with delays of 5 and 15 seconds between attempts. A temporary outage leaves gameplay suspended for review. An operator can restart recovery after correcting the cause.
+- An unrecoverable cancellation requires the separate server-side recovery key, the incident ID, a recorded decision and a fresh read that confirms a missing or invalid child checkpoint. The NetwØrk ledger refunds each still-committed original buy-in, including eliminated entrants. The database checks the original debit, pays no prizes, and records the recovery receipt. Free tournaments use the same gameplay procedure without wallet writes.
+- An authoritative final result stays visible during interrupted settlement. The coordinator persists the original command and retries it using the same reference. After eight failures it stops automatic retries and records a review. The results window starts when settlement is confirmed. Administrative retry uses the locked standings and existing command. An operator cannot convert a completed tournament into refunds.
+
+The first repeated peak run found a false recovery incident. A completed showdown could already have its next table roster and cleared cards when the watchdog examined the previous deck. Recovery now recognizes a reported, settled hand at that boundary. It still checks the deck and game state of an active hand. The focused regression and the corrected peak run both passed. The abandoned run left 50,000 CØIN in two known synthetic escrows. The test ledger matched both balances to the original buy-ins. The incomplete run is excluded from completed-run totals.
+
+### Registration and measured capacity
+
+The coordinator keeps admission serialized within each tournament and groups arrivals into short batches of up to 24. Different tournaments can write independently. NetwØrk still locks the event and the same authoritative wallets used by the Exchange. Each member retains their own original transaction reference and outcome. The worker verifies both the registered seat count and committed amount before applying the batch. A signed NetwØrk session supplies the player's name and avatar at tournament registration, avoiding an extra profile round trip. Canonical identity and ledger balance checks still run.
+
+| Local service measurement | Prior result | Final phase |
+| --- | ---: | ---: |
+| Earlier peak registration p95, legacy tournament mix | 6.32 s | Different mix from the final run |
+| Peak funded registration p95, 20 tournaments, 15 funded casual tables, 1,120 sockets | 9.49 s | **4.67 s** |
+| Peak funded coordinator queue p95 | 8.15 s | **2.18 s** |
+| Peak free registration p95 | 2.29 s | 4.35 s |
+| Peak combined registration p95 | 9.18 s | 4.62 s |
+| Normal funded registration p95, 2 max-capacity tournaments, 3 funded tables, 124 sockets | No directly comparable measurement | **0.51 s** |
+| Peak tournament game action p95 / p99 | 0.90 / 1.29 s | 1.69 / 2.28 s |
+| Peak first WebSocket snapshot p95 | 2.93 s | 3.82 s |
+
+The comparable mixed peak used seed `3172042`. Both funded latency targets passed locally. The peak completed ten funded and ten free tournaments with 50 entrants each, 15 funded casual tables and 1,570 gameplay actions. It booked 250,000 CØIN in tournament buy-ins and recovered all 250,000 in payouts. The casual ledger booked 72,100 CØIN, paid 72,000 and refunded 100. The batch gateway p95 was 209 ms and the tournament settlement gateway p95 was 76 ms. Independent tournaments still share a Worker and Postgres instance in the test, and client, control plane and storage compete for resources. Free admission, gameplay action and WebSocket latency rose in the repeat. A hosted run should measure these longer tails with multiple clients and platform resource telemetry before setting a launch limit.
+
+### Certification coverage and dependencies
+
+| Requirement | Result |
+| --- | --- |
+| Local engine and gameplay | 2,598,960 five-card ranks, 50,000 seven-card ranks, and 10,000 deck checks passed. Seed `3172043` completed 2,000 casual sessions and 10,476 hands. Seed `3172031` completed 104 tournaments and 3,360 hands. Seed `3172040` completed 2,100 tournaments and 32,392 hands across every capacity from 2 to 50. |
+| Recovery and finance | The actual local Worker restored identical private cards, board, chips, blinds and history after restart. The recovery fixture returned 700 CØIN over pre-start and unrecoverable cancellation, including an eliminated entrant. Four account notices arrived. A free event recovered with unchanged wallets. The completed-settlement regression retained identical standings and payment reference across a simulated outage. The peak recovered deliberately dropped post-commit responses. |
+| Cross-platform spending | 24 tournament registration races ran against the real local Exchange purchase RPC. One debit won each race. Nineteen participants registered, including 12 using batch admission, and five purchased the Exchange item. Replaying the batch receipt had no additional financial effect. The cases returned 10,750 CØIN in authorized refunds. |
+| Desktop and mobile | 56 Chromium tests passed for the FØLDED lobby, tournament and gameplay paths. Two NetwØrk cart tests passed at 320 and 1,440 px with a checkout fixture. The remaining NetwØrk shop suite requires its separate Supabase Auth fixture. Hosted browser and physical-device OAuth coverage remain open. |
+| License webhook and entitlement | The actual webhook handled ten isolated deliveries, including an expired timestamp, wrong test mode, unpaid sessions, duplicate deliveries and a late expiry after payment. The ledger had one paid license, two expired orders, zero tournament entries and no license-related CØIN movement. A new FØLDED session recognized the paid license. |
+| Hosted authentication | The existing staging Worker returned 200 for health, 401 for signed-out identity and 302 to the staging Supabase OAuth endpoint. The successful hosted smoke used an older Worker and four isolated fixture accounts. To verify this release, run the paired revisions on dedicated staging through its OIDC-authorized Actions runner, with the exact staged callback, the staging NetwØrk adapter and appropriately seeded accounts. Verify login, logout, restoration, account switching, refresh, license recognition and both wallet views on that release. [Earlier staging run](https://github.com/milesgoeswildtv/crashout-network/actions/runs/52996110845) |
+| Stripe Test Mode | The connected account exposed Live mode only. Use a dedicated Stripe test account or sandbox, a $5 USD one-time test Price ID, and the staging secret store for `NETWORK_STRIPE_MODE=test`, `NETWORK_STRIPE_SECRET_KEY`, `NETWORK_STRIPE_POKER_PRICE_ID`, `NETWORK_STRIPE_POKER_WEBHOOK_SECRET` and `NETWORK_POKER_HOST_CHECKOUT_ENABLED=true`. Route the Stripe test destination to the staging `poker-host-webhook`. Run real Stripe test checkout and verify delivery, retries and entitlement with a staging account. |
+| Hosted capacity | Requires an isolated Worker and Durable Object namespaces pointed at a dedicated NetwØrk database and real staging Edge adapter, plus authorized test accounts and a documented Cloudflare and database load ceiling. The load runner needs access to deployed Worker and Supabase logs, regional latency, CPU, memory and database telemetry. Stage 2, 5, 10 then 20 tournaments with 15 funded tables and 1,120 sockets at the final level. The local result establishes no hosted operating limit. |
+| 24-hour active-game soak | The active harness has a 24-hour default and persists wave, reconciliation, process and latency evidence. A hosted or equivalent continuously available runner and disposable database are needed for the certification run. A resumed run retains earlier artifacts and starts a new continuous timer. The continuous 24-hour requirement remains open. |
+
+FØLDED's 347 default tests, production build and Worker deployment dry run passed. NetwØrk's typecheck and migration checks passed. The checkout webhook and monitoring queries also ran against migrated PostgreSQL. Both production npm dependency audits reported zero advisories.
+
+### Launch operations and rollback
+
+1. Verify the two release revisions together in staging. Apply the additive NetwØrk migrations, deploy `network-game-events` and confirm escrow reconciliation before deploying the FØLDED Worker. Verify staging-only OAuth and Stripe secrets, the approved load envelope and the monitor. Use production credentials and bindings only after explicit release approval.
+2. Configure separate secrets for normal game administration (`ACCESS_ADMIN_SECRET`), incident cancellation (`CRASHOUT_RECOVERY_ADMIN_SECRET`) and read-only monitoring (`FOLDED_OPERATIONS_SECRET`). Monitor `/api/access/admin/games/operations` using the read-only secret. The endpoint pages through game summaries and reconciles active and recently finalized tournament events through the NetwØrk ledger. Keep its output private. Use `scripts/breakpoint/operations-monitor.mjs` to append JSONL samples and report alerts. Forward its stderr to the operator alert destination. Configure platform alerts for Worker and Edge errors, registration error rates, OAuth `401`/`403` changes, database lock and connection limits, and WebSocket reconnect rates. Alert thresholds and launch paging require validation on the hosted release.
+3. Investigate a discrepancy immediately. Correlate the game code with the coordinator’s incident or pending command. Compare `folded_events`, `folded_event_commands`, and the ledger debit, refund and payout references in `folded_event_entries`. Treat stale play, sustained registration queue growth, abandoned lobbies and missing recovery snapshots as operator review signals. Preserve the evidence and verify authoritative status before acting. If a coordinator itself is unavailable, restore its state using platform recovery and verify it against NetwØrk receipts before approving a financial action.
+4. Use `POST /api/access/admin/games/tournament/<CODE>/control` with `recovery-begin`, `recovery-retry` and the incident reference, or `funding-retry` for an escalated financial transaction. Use `recovery-cancel` only after the recovery decision is documented and the platform confirms loss, with the incident ID, decision text and dedicated key. Verify escrow reached zero and participant notices were recorded. A completed tournament uses `funding-retry` when settlement is outstanding.
+5. If registration needs to be rolled back, use `CRASHOUT_MTT_BATCH=off` to resume individual reservations. Existing batched intents still need their Edge handler and additive RPCs. For a wider rollback, close new funded admission through the existing NetwØrk funding control, which also affects funded casual tables. Reconcile and drain all pending recoveries and payments, then roll back the FØLDED Worker first. Keep additive schema, command receipts, wallet history and funds in place. Restore new admission only after an isolated rollback verification and clean reconciliation.
+
+No production operating limit is proposed while hosted capacity and soak evidence are missing. Use 20 tournaments, 15 casual tables and 1,120 connections as the first hosted peak validation point after the ramp. This is a test target.
+
+### Reproduce final phase
+
+Use separate disposable fixtures for tests that interrupt database connections. A clean database is required for the soak. The scripts use the isolated NetwØrk adapter, PostgREST and PostgreSQL, local Workerd and existing game services. Stripe webhook fixtures run entirely on loopback.
+
+```bash
+bash scripts/breakpoint/database.sh start "$BREAKPOINT_DATABASE" "$BREAKPOINT_NETWORK"
+npm test
+npm run build
+WRANGLER_SEND_METRICS=false npm run check:worker
+BREAKPOINT_RECOVERY_FIXTURE=1 node scripts/breakpoint/recovery-service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/recovery"
+# Only use a dedicated local fixture for this test. It suspends its PostgREST sessions.
+BREAKPOINT_RECOVERY_FIXTURE=1 BREAKPOINT_ACTIVE_DATABASE_OUTAGE=1 \
+  node scripts/breakpoint/recovery-service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/active-database-recovery"
+node scripts/breakpoint/license-webhook.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/license-webhook"
+node scripts/breakpoint/tournament-cross-spend.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/cross-spend"
+BREAKPOINT_SEED=3172042 BREAKPOINT_SERVICE_TABLES=15 BREAKPOINT_SERVICE_MTTS=20 \
+  node scripts/breakpoint/service.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/peak"
+BREAKPOINT_ACTIVE_SOAK_SECONDS=86400 \
+  node scripts/breakpoint/active-soak.mjs "$BREAKPOINT_NETWORK" "$BREAKPOINT_OUT/active-soak"
+node scripts/breakpoint/operations-monitor.mjs "$FOLDED_STAGING_ORIGIN" "$BREAKPOINT_OUT/operations.jsonl"
+```
+
 ## Resølution
 
 The original balancing stall is resolved in the isolated engine and Worker runs. Both tournament modes now share the same engine and host license. Funded registration and settlement run through the NetwØrk wallet and ledger. **Production launch certification remains on hold.** This release has no hosted OAuth or Stripe test payment evidence, no authorized hosted capacity run and no 24-hour active-game soak.
