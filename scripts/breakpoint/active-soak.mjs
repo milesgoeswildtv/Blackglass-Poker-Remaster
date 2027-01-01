@@ -15,11 +15,12 @@ const sampleSeconds = suppliedCount(process.env.BREAKPOINT_ACTIVE_SAMPLE_SECONDS
 const seed = suppliedSeed();
 const db = database();
 const startedAt = Date.now();
+const startedDuration = performance.now();
 const runId = randomUUID();
 mkdirSync(output, { recursive: true, mode: 0o700 });
 const events = join(output, 'events.jsonl');
 const checkpoint = join(output, 'checkpoint.json');
-const elapsedSeconds = () => Math.floor((Date.now() - startedAt) / 1000);
+const elapsedSeconds = () => Math.floor((performance.now() - startedDuration) / 1000);
 const record = (event, data = {}) => appendFileSync(events,
   JSON.stringify({ event, runId, elapsedSeconds: elapsedSeconds(), at: new Date().toISOString(), ...data }) + '\n',
   { mode: 0o600 });
@@ -27,7 +28,7 @@ const totals = { waves: 0, tournaments: 0, casualTables: 0, casualHands: 0, acti
   tournamentCoin: 0, casualCoin: 0, crossSpendRaces: 0, recoveryChecks: 0, peakSockets: 0 };
 
 function snapshot(closed = false) {
-  const result = JSON.parse(db.query(`set statement_timeout='5 seconds';
+  const result = JSON.parse(db.query(`set statement_timeout='5s';
     with casual as (select network_economy.coin_analytics() as data)
     select jsonb_build_object('tournament',public.network_folded_tournament_reconcile_v1(),
       'casualEscrow',casual.data->'reserved_coin','casualDiscrepancies',casual.data->'table_mismatches',
@@ -86,8 +87,14 @@ record('start', { targetSeconds, seed });
 try {
   record('baseline', snapshot(true));
   save('running');
+  let lastSampleAt = Date.now();
   const monitor = setInterval(() => {
-    try { record('sample', snapshot()); }
+    const now = Date.now(), gap = now - lastSampleAt;
+    lastSampleAt = now;
+    try {
+      if (gap > (2 * sampleSeconds + 30) * 1000) throw Error(`Active monitoring stopped for ${Math.round(gap / 1000)} seconds.`);
+      record('sample', snapshot());
+    }
     catch (error) { monitorError ??= error; record('sample-failed', { error: error.message }); }
   }, sampleSeconds * 1000);
   try {
