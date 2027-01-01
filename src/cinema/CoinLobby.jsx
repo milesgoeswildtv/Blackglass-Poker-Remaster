@@ -1,3 +1,4 @@
+import { useInterfaceFeedback } from '../audio/interface-feedback.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { COIN_CAPACITY, COIN_TIERS, coinText, projectedPrizes } from '../../shared/coin-tiers.js';
 import { NETWORK_HOST_STORE, networkSignIn } from '../AccessHome.jsx';
@@ -30,6 +31,7 @@ function Metrics({ items }) {
 }
 
 export function CreateCoinTable({ account, loading, pendingChange }) {
+  const feedback = useInterfaceFeedback();
   const [tier, setTier] = useState('d');
   const [quote, setQuote] = useState(null);
   const [notice, setNotice] = useState('');
@@ -77,6 +79,7 @@ export function CreateCoinTable({ account, loading, pendingChange }) {
   const retryingPlayChip = pendingRequest?.mode === 'play-chip';
   async function create(playChip = false) {
     if (lock.current || (playChip ? terms.available : !pendingRequest && (!terms.available || balance < buyIn))) return;
+    const ticket = feedback.begin?.();
     lock.current = true;
     pendingChange(true);
     setBusy(true);
@@ -91,10 +94,13 @@ export function CreateCoinTable({ account, loading, pendingChange }) {
       const result = await lobbyRequest('/api/tables', post(payload));
       saveRequest(null);
       rememberPlayerSession(result.code, result.token);
-      location.hash = `#/table/${result.code}`;
+      const destination = `#/table/${result.code}`;
+      feedback.arriving?.(destination, ticket);
+      location.hash = destination;
     } catch (error) {
       if (error.status && error.status < 500) saveRequest(null);
       setFailure(error.message);
+      feedback.notify('reject', ticket);
     } finally {
       lock.current = false;
       pendingChange(false);
@@ -163,6 +169,7 @@ export function EntryMetrics({ table, balance }) {
   ]}/>;
 }
 export function JoinTable({ account, loading, pendingChange }) {
+  const feedback = useInterfaceFeedback();
   const directory = useDirectory(!!account, 'table');
   const [invite, setInvite] = useState('');
   const [entry, setEntry] = useState(null);
@@ -177,6 +184,7 @@ export function JoinTable({ account, loading, pendingChange }) {
 
   async function select(code, opener) {
     if (lock.current) return;
+    const ticket = feedback.begin?.();
     lock.current = true;
     pendingChange(true);
     setBusy(true);
@@ -186,8 +194,10 @@ export function JoinTable({ account, loading, pendingChange }) {
       if (result.table.own || !result.table.tier) { location.hash = `#/table/${code}`; return; }
       entryOpener.current = opener.name === 'invite' ? 'invite' : code;
       setEntry(result);
+      feedback.notify('panel', ticket);
     } catch (error) {
       setError(error.message);
+      feedback.notify('reject', ticket);
     } finally {
       lock.current = false;
       pendingChange(false);
@@ -197,6 +207,7 @@ export function JoinTable({ account, loading, pendingChange }) {
 
   async function confirm() {
     if (lock.current) return;
+    const ticket = feedback.begin?.();
     lock.current = true;
     pendingChange(true);
     setBusy(true);
@@ -204,9 +215,12 @@ export function JoinTable({ account, loading, pendingChange }) {
     try {
       const { code, token } = await lobbyRequest(`/api/tables/${entry.table.code}/join`, post({ coinQuote: entry.table.buyIn }));
       rememberPlayerSession(code, token);
-      location.hash = `#/table/${code}`;
+      const destination = `#/table/${code}`;
+      feedback.arriving?.(destination, ticket);
+      location.hash = destination;
     } catch (error) {
       setError(error.message);
+      feedback.notify('reject', ticket);
     } finally {
       lock.current = false;
       pendingChange(false);
@@ -217,7 +231,7 @@ export function JoinTable({ account, loading, pendingChange }) {
   function find(event) {
     event.preventDefault();
     const target = parseInvite(invite);
-    if (!target) { setError('Enter a six-character code or paste an invitation link.'); return; }
+    if (!target) { setError('Enter a six-character code or paste an invitation link.'); feedback.notify('reject'); return; }
     if (!account || target.startsWith('#/tournament/')) { location.hash = target; return; }
     void select(target.split('/')[2].split('?')[0], event.currentTarget.elements.invite);
   }
@@ -265,11 +279,12 @@ export function JoinTable({ account, loading, pendingChange }) {
       <button className="clubPrimary" type="submit" disabled={busy}>Find table <ClubArrow/></button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {account && <details className="clubTournament"><summary>PØker Nights</summary><PokerNights/></details>}
+    {account && <details className="clubTournament" onToggle={event => { if (event.currentTarget.open) feedback.notify('panel'); }}><summary>PØker Nights</summary><PokerNights/></details>}
   </div>;
 }
 
 export function Tournaments({ account, loading, draft, setDraft, pendingChange }) {
+  const feedback = useInterfaceFeedback();
   const directory = useDirectory(!!account, 'tournament');
   const [host, setHost] = useState(false);
   if (loading) return <p role="status">Checking your NetwØrk session…</p>;
@@ -286,7 +301,7 @@ export function Tournaments({ account, loading, draft, setDraft, pendingChange }
       <strong>{account.hostAccess ? 'Active' : offer ? `$${(offer.amount / 100).toFixed(0)} ${offer.currency.toUpperCase()}` : ''}</strong>
     </div>
     {account.hostAccess
-      ? <button className="clubPrimary" type="button" onClick={() => setHost(true)}>Host tournament <ClubArrow/></button>
+      ? <button className="clubPrimary" type="button" onClick={() => { setHost(true); feedback.notify('panel'); }}>Host tournament <ClubArrow/></button>
       : <a className="clubPrimary" href={NETWORK_HOST_STORE}>{account.hostAccess === null ? 'Check host access' : 'Buy Tournament License'} <ClubArrow/></a>}
     <section className="coinDirectory" aria-label="Tournament registration"><h3>Upcoming tournaments</h3>
       <DirectoryState status={directory.status} empty={!events.length && 'No public tournaments are open for registration.'}>

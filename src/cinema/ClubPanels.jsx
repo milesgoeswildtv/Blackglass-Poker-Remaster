@@ -6,7 +6,7 @@ import { AudioSettings } from '../audio/AudioControls.jsx';
 function ClubTabs({ tabs, value, onChange, label }) {
   return <div className="clubTabs" role="group" aria-label={label}>
     {tabs.map(([key, text]) => <button key={key} type="button" aria-pressed={value === key}
-      data-poker-ui-sound="navigate" onClick={() => onChange(key)}>{text}</button>)}
+      onClick={() => onChange(key)}>{text}</button>)}
   </div>;
 }
 

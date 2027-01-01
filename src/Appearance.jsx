@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useInterfaceFeedback } from './audio/interface-feedback.js';
 import { usePokerAudio } from './audio/audio-context.js';
 
 export const SKINS = [
@@ -33,6 +34,7 @@ export function AppearanceProvider({ children }) {
   const dialog = useRef(null);
   const trigger = useRef(null);
   const audio = usePokerAudio();
+  const feedback = useInterfaceFeedback();
   const selected = SKINS.find(skin => skin.id === preferences.skin) || SKINS[0];
 
   useEffect(() => {
@@ -50,13 +52,12 @@ export function AppearanceProvider({ children }) {
   function open(event, skin) {
     trigger.current = event?.currentTarget || document.activeElement;
     setDraft({ ...preferences, skin: validSkin(skin) ? skin : preferences.skin });
-    audio?.interfaceCue('navigate');
+    if (!draft) feedback.notify('panel');
   }
-  function close(cue = 'cancel') {
+  function close() {
     if (dialog.current.open) dialog.current.close();
     setDraft(null);
     trigger.current?.focus();
-    if (cue) audio?.interfaceCue(cue);
   }
 
   return <AppearanceContext.Provider value={{ selected, open, preferences }}>
@@ -64,7 +65,12 @@ export function AppearanceProvider({ children }) {
     <dialog className="pokerAppearance" ref={dialog} aria-labelledby="appearance-title"
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      {draft && <form onSubmit={event => { event.preventDefault(); setPreferences(draft); close('confirm'); }}>
+      {draft && <form onSubmit={event => { event.preventDefault();
+        if (Object.keys(draft).some(key => draft[key] !== preferences[key])) {
+          setPreferences(draft);
+          feedback.notify('confirm');
+        }
+        close(); }}>
         <header><div><h2 id="appearance-title">Appearance</h2>
           <p>Your appearance settings only change your view.</p></div>
           <button type="button" className="pokerIconButton" aria-label="Close appearance" onClick={() => close()}>×</button>
@@ -85,7 +91,7 @@ export function AppearanceProvider({ children }) {
           </select></label>
         </div>
         {audio && <button type="button" className="pokerSecondary" onClick={() => {
-          close(null);
+          close();
           audio.open('settings', trigger.current);
         }}>Audio settings</button>}
         <footer><button type="button" className="pokerTextButton" onClick={() => setDraft({ ...draft, skin: 'default' })}>Use Default</button>

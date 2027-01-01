@@ -330,6 +330,10 @@ html[data-poker-skin] .clubEntry .pokerEntryCard h1 { font-family: var(--club-ed
   html[data-poker-skin] .cinemaHeader .pokerAppearanceButton { padding-inline: 7px; font-size: .83rem; }
   .cinemaHeader .pokerAppearanceButton svg { width: 14px; }
 }
+@media (max-width: 360px) {
+  html[data-poker-skin] .cinemaHome .cinemaHeader { flex-wrap: wrap; gap: 6px !important; padding-bottom: 6px !important; }
+  .cinemaHeader nav { max-width: 100%; margin-inline-start: auto; }
+}
 @media (max-height: 760px) and (max-width: 800px) {
   .cinemaWelcome { padding-top: clamp(29px, 9svh, 82px); padding-bottom: 10px; }
   html[data-poker-skin] .cinemaWelcome h1 { font-size: clamp(3.25rem, 12vw, 4.8rem); }

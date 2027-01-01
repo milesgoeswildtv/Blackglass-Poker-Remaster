@@ -1,3 +1,4 @@
+import { useInterfaceFeedback } from '../audio/interface-feedback.js';
 import React, { useRef, useState } from 'react';
 import ClubArrow from './ClubArrow.jsx';
 import { selectedBlindStructure } from '../blind-structure.js';
@@ -21,6 +22,7 @@ function Preset({ label, choices, current, custom, onChoose, onEnter, format, pl
 
 export default function CreateTournament({ account, draft, setDraft, pendingChange }) {
   const lock = useRef(false);
+  const feedback = useInterfaceFeedback();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const patch = changes => setDraft(current => ({ ...current, ...changes }));
@@ -28,6 +30,7 @@ export default function CreateTournament({ account, draft, setDraft, pendingChan
 
   async function create() {
     if (lock.current) return;
+    const ticket = feedback.begin?.();
     lock.current = true;
     setBusy(true);
     pendingChange(true);
@@ -45,9 +48,12 @@ export default function CreateTournament({ account, draft, setDraft, pendingChan
       const result = await response.json();
       if (!response.ok || !result.code || !result.token) throw new Error(result.error || 'Could not create tournament.');
       rememberTournamentSession(result.code, result.token);
-      location.hash = `#/tournament/${result.code}`;
+      const destination = `#/tournament/${result.code}`;
+      feedback.arriving?.(destination, ticket);
+      location.hash = destination;
     } catch (error) {
       setError(error.message);
+      feedback.notify('reject', ticket);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -71,7 +77,7 @@ export default function CreateTournament({ account, draft, setDraft, pendingChan
           <label>Every (minutes)<input value={draft.breakEvery} onChange={event => patch({ breakEvery: event.target.value.replace(/\D/g, '').slice(0, 3) })} inputMode="numeric"/></label>
           <label>For (minutes)<input value={draft.breakDuration} onChange={event => patch({ breakDuration: event.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric"/></label>
         </div>}
-    <button type="button" className="clubPrimary clubCreateAction" data-poker-ui-sound="confirm" disabled={busy}
+    <button type="button" className="clubPrimary clubCreateAction" disabled={busy}
       onClick={create}><span><strong>{busy ? 'Opening registration…' : 'Open tournament registration'}</strong>
         <small>2–50 players · automatic 8-max tables</small></span><ClubArrow/></button>
     {error && <p role="alert"><PokerCopy>{error}</PokerCopy></p>}

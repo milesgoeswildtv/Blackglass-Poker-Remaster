@@ -1,3 +1,4 @@
+import { useInterfaceFeedback, useConfirmedArrival, useSeatAttention } from './audio/interface-feedback.js';
 import React, { useEffect, useState } from 'react';
 import { PokerCopy, PokerName } from './PokerName.jsx';
 import HandReplay from './HandReplay.jsx';
@@ -25,11 +26,13 @@ function DateStamp({ time }) {
   </time>;
 }
 
-function Night({ night, onAction, pending, detailed }) {
+function Night({ night, onAction, pending, detailed, live }) {
   const [sharedLink, setSharedLink] = useState('');
   const [copied, setCopied] = useState(false);
   const { id, title, startAt, reservation, status, capacity, seatCount, waitCount, waitPosition } = night;
   const isFree = seatCount < capacity;
+  useSeatAttention(reservation ? id : null,
+    !!night.code && (reservation === 'confirmed' || reservation === 'host'), live);
   const state = reservation === 'host' ? 'You’re hosting' : reservation === 'confirmed' ? 'Seat confirmed'
     : reservation === 'waitlist' ? `Waitlist #${waitPosition}` : '';
   async function share() {
@@ -84,6 +87,11 @@ function NightForm({ onCreate, onClose, pending }) {
 }
 
 export default function PokerNights({ nightId = '' }) {
+  const feedback = useInterfaceFeedback();
+  const lock = React.useRef(false);
+  const { begin } = feedback;
+  const lastPoll = React.useRef(null);
+  const [live, setLive] = useState(false);
   const [nights, setNights] = useState(null);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
@@ -98,39 +106,61 @@ export default function PokerNights({ nightId = '' }) {
     const controller = new AbortController();
     let sequence = 0;
     async function load() {
-      const current = ++sequence;
+      const current = ++sequence, ticket = begin?.();
       try {
         const data = await request(endpoint, undefined, controller.signal);
         if (controller.signal.aborted || sequence !== current) return;
+        const previous = lastPoll.current, now = performance.now();
+        setLive(previous?.ticket === ticket && !ticket?.aborted && now - previous?.at < 30_000);
+        lastPoll.current = { ticket, at: now };
         setNights(data.nights || [data.night]);
         setFailure('');
       } catch (error) {
-        if (!controller.signal.aborted && sequence === current) setFailure(error.message);
+        if (!controller.signal.aborted && sequence === current) {
+          lastPoll.current = null;
+          setLive(false);
+          setFailure(error.message);
+        }
       }
     }
     void load();
     const interval = setInterval(load, 20_000);
     return () => { controller.abort(); clearInterval(interval); };
-  }, [endpoint, revision, pending]);
+  }, [endpoint, revision, pending, begin]);
+
+  useConfirmedArrival(nightId ? nightLink(nightId) : '', !!nightId && !!nights?.length);
 
   async function change(id, action, body = {}) {
+    if (lock.current) return;
+    lock.current = true;
+    const ticket = feedback.begin?.();
     setPending(true);
+    setLive(false);
     setNotice('');
     try {
       const data = await request(id ? `${path}/${id}/${action}` : path, action === 'recap' ? undefined : body);
-      if (action === 'recap') setReplay(data.hand);
-      if (action === 'open') location.hash = '#/table/' + data.code;
+      if (action === 'recap') { setReplay(data.hand); feedback.notify('panel', ticket); }
+      if (action === 'open') {
+        const destination = '#/table/' + data.code;
+        feedback.arriving?.(destination, ticket);
+        location.hash = destination;
+      }
       if (action === 'create') {
         setForm(false);
-        location.hash = nightLink(data.night.id);
+        const destination = nightLink(data.night.id);
+        feedback.arriving?.(destination, ticket);
+        location.hash = destination;
       }
       if (action === 'seat') {
         setNights(rows => rows.map(night => night.id === id ? data.night : night));
+        if (body.going && data.night.reservation) feedback.notify('confirm', ticket);
         setNotice(data.night.reservation === 'waitlist' ? 'You’re on the waitlist.' : data.night.reservation === 'confirmed' ? 'Your seat is confirmed.' : 'Your reservation was removed.');
       }
     } catch (error) {
       setNotice(error.message);
+      feedback.notify('reject', ticket);
     } finally {
+      lock.current = false;
       setPending(false);
       setRevision(value => value + 1);
     }
@@ -143,7 +173,7 @@ export default function PokerNights({ nightId = '' }) {
     <header className="nightHeader">
       <div><h2 id="night-heading">{!nightId && 'Upcoming '}<PokerName/> {nightId ? 'Night' : 'Nights'}</h2>
         {!nightId && <p>Save a seat for the next game, or set a regular night with friends.</p>}</div>
-      {!nightId && <button type="button" className="nightPrimary" aria-expanded={form} onClick={() => setForm(value => !value)}>Schedule a night</button>}
+      {!nightId && <button type="button" className="nightPrimary" aria-expanded={form} onClick={() => { if (!form) feedback.notify('panel'); setForm(value => !value); }}>Schedule a night</button>}
     </header>
     {form && <NightForm pending={pending} onClose={() => setForm(false)} onCreate={body => change('', 'create', body)}/>}
     {starting && <p role="status" className="nightNotice">
@@ -153,9 +183,9 @@ export default function PokerNights({ nightId = '' }) {
     {failure && <p role="status"><PokerCopy>{failure}</PokerCopy> <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
     {!nights && !failure && <p role="status">Checking the calendar…</p>}
     {!!nights && !nightId && !upcoming.length && <p>No poker nights are scheduled yet.</p>}
-    {upcoming.map(night => <Night key={night.id} night={night} detailed={!!nightId} onAction={change} pending={pending}/>)}
+    {upcoming.map(night => <Night key={night.id} night={night} detailed={!!nightId} onAction={change} pending={pending} live={live}/>)}
     {!!completed.length && !nightId && <h3 className="nightRecapsTitle">Your recent nights</h3>}
-    {completed.map(night => <Night key={night.id} night={night} detailed={!!nightId} onAction={change} pending={pending}/>)}
+    {completed.map(night => <Night key={night.id} night={night} detailed={!!nightId} onAction={change} pending={pending} live={live}/>)}
     {nightId && upcoming.some(night => night.status === 'upcoming') && <p className="nightNotice">The host opens the room. Confirmed seats are held until 15 minutes after the scheduled start.</p>}
     {replay && <HandReplay hand={replay} onClose={() => setReplay(null)}/>}
   </section>;

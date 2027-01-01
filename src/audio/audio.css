@@ -143,6 +143,9 @@
   .stationDock button { min-height: 34px; }
   .stationDockOpen span { white-space: nowrap; font-size: .72rem; }
 }
+@media (max-width: 360px) {
+  .pokerHomeHeader .stationDock :is(.stationDockPlay, .stationDockMute) { display: none; }
+}
 
 .stationPlaylists {
   min-width: 0;

@@ -1,3 +1,4 @@
+import { useInterfaceFeedback, useConfirmedArrival, useSeatAttention } from './audio/interface-feedback.js';
 import React,{useCallback,useEffect,useRef,useState}from'react';
 import'./mtt-lobby.css';
 import { PokerCopy } from './PokerName.jsx';
@@ -16,17 +17,77 @@ function TournamentBreak({code,tournament,onExit}){const[tick,setTick]=useState(
 
 export default function TournamentRoute({code,onExit,renderTable}){
  const params=new URLSearchParams(location.hash.split('?')[1]||''),queryToken=params.get('token')||'',saved=tournamentSessionToken(code),[token,setToken]=useState(queryToken||saved),[recoveryDone,setRecoveryDone]=useState(!!(queryToken||saved)),[view,setView]=useState(null),[publicState,setPublicState]=useState(null),[name,setName]=useState(localStorage.getItem('ftp_name')||''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[copied,setCopied]=useState(false),[move,setMove]=useState(null),lastTable=useRef(null);
- const load=useCallback(async()=>{try{if(token){const r=await fetch(`/api/tournaments/${code}/session?token=${encodeURIComponent(token)}`,{cache:'no-store'}),j=await r.json();if(r.status===410){clearTournamentSession(code);onExit();return null}if(r.ok){setView(j);setPublicState(j.tournament);setError('');return j}if(r.status!==403)setError(j.error||'Could not load tournament.')}const r=await fetch(`/api/tournaments/${code}`,{cache:'no-store'}),j=await r.json();if(r.status===410){clearTournamentSession(code);onExit();return null}if(r.ok){setPublicState(j);if(!token)setView(null);return j}setError(j.error||'Tournament not found.')}catch{setError('Connection interrupted. Reconnecting…')}return null},[code,token,onExit]);
+ const feedback=useInterfaceFeedback();
+ const scope=feedback.begin;
+ const poll=useRef({ sequence:0, applied:0, latest:null });
+ const registrationLock=useRef(false);
+ const [sessionLive,setSessionLive]=useState(false);
+ const load=useCallback(async()=>{
+  const sequence=++poll.current.sequence, ticket=scope?.();
+  try{
+   if(token){
+    const r=await fetch(`/api/tournaments/${code}/session?token=${encodeURIComponent(token)}`,{cache:'no-store'}),j=await r.json();
+    if(sequence<poll.current.applied)return null;
+    poll.current.applied=sequence;
+    if(r.status===410){clearTournamentSession(code);onExit();return null}
+    if(r.ok){
+     const before=poll.current.latest,now=performance.now();
+     setSessionLive(!!before&&before.ticket===ticket&&!ticket?.aborted&&now-before.at<3600);
+     poll.current.latest={ticket,at:now};
+     setView(j);setPublicState(j.tournament);setError('');return j
+    }
+    poll.current.latest=null;setSessionLive(false);
+    if(r.status!==403)setError(j.error||'Could not load tournament.');
+   }
+   const r=await fetch(`/api/tournaments/${code}`,{cache:'no-store'}),j=await r.json();
+   if(sequence<poll.current.applied)return null;
+   poll.current.applied=sequence;
+   if(r.status===410){clearTournamentSession(code);onExit();return null}
+   if(r.ok){setPublicState(j);if(!token)setView(null);return j}
+   setError(j.error||'Tournament not found.');
+  }catch{
+   if(sequence>=poll.current.applied){poll.current.applied=sequence;poll.current.latest=null;setSessionLive(false);setError('Connection interrupted. Reconnecting…')}
+  }
+  return null;
+ },[code,token,onExit,scope]);
  useEffect(()=>{if(queryToken){rememberTournamentSession(code,queryToken);setToken(queryToken);setRecoveryDone(true)}},[code,queryToken]);
  useEffect(()=>{if(token){setRecoveryDone(true);return}let live=true;setRecoveryDone(false);(async()=>{try{const r=await fetch(`/api/tournaments/${code}/recover`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),j=await r.json().catch(()=>({}));if(r.status===410){clearTournamentSession(code);if(live)onExit();return}if(r.ok&&j.token&&live){rememberTournamentSession(code,j.token);setToken(j.token)}}catch{}finally{if(live)setRecoveryDone(true)}})();return()=>{live=false}},[code,token,onExit]);
- useEffect(()=>{if(!recoveryDone)return;load();const id=setInterval(load,1500);return()=>clearInterval(id)},[load,recoveryDone]);
+ useEffect(()=>{if(!recoveryDone)return;load();const id=setInterval(load,1500);return()=>{clearInterval(id);poll.current.applied=++poll.current.sequence;poll.current.latest=null}},[load,recoveryDone]);
  const tournament=view?.tournament||publicState,session=view?.session;
+ const destination=`#/tournament/${code}`;
+ const screen=tournamentScreen(tournament,session);
+ useConfirmedArrival(destination,!!session?.playerId);
+ useSeatAttention(session?.playerId?`${code}:${session.playerId}`:null,
+  !!session?.provisioned&&tournament?.status==='running'&&screen==='play',sessionLive);
  useEffect(()=>{const table=Number(session?.tableNumber)||null;if(!session?.provisioned||!table)return;const previous=lastTable.current;lastTable.current=table;if(previous&&previous!==table&&!session.eliminated&&tournament?.status==='running'){setMove({from:previous,to:table,seat:session.seat});const id=setTimeout(()=>setMove(null),1350);return()=>clearTimeout(id)}},[session?.tableNumber,session?.seat,session?.provisioned,session?.eliminated,tournament?.status]);
  if(!recoveryDone)return <main className="tablePage mttLobbyPage clubEntry"><div className="mttLobbyShell"><section className="mttLobbyCard"><h2>Recovering your seat…</h2><p>Checking this Network account for an existing tournament session.</p></section></div></main>;
- async function join(){const clean=name.trim();if(!clean)return setError('Your PØker display name is unavailable. Return to the lobby and reopen this game.');setBusy(true);try{const r=await fetch(`/api/tournaments/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean})}),j=await r.json();if(!r.ok){setError(j.error||'Could not join tournament.');return}localStorage.setItem('ftp_name',clean);rememberTournamentSession(code,j.token);setToken(j.token);location.hash=`#/tournament/${code}?token=${j.token}`}finally{setBusy(false)}}
- async function start(){setBusy(true);try{const r=await fetch(`/api/tournaments/${code}/start`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}),j=await r.json();if(!r.ok){setError(j.error||'Could not start tournament.');return}await load()}finally{setBusy(false)}}
+ async function join(){
+  if(registrationLock.current)return;
+  const clean=name.trim();
+  if(!clean){setError('Your PØker display name is unavailable. Return to the lobby and reopen this game.');feedback.notify('reject');return}
+  const ticket=feedback.begin?.();
+  registrationLock.current=true;setBusy(true);setError('');
+  try{
+   const r=await fetch(`/api/tournaments/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean})}),j=await r.json();
+   if(!r.ok||!j.token)throw new Error(j.error||'Could not join tournament.');
+   localStorage.setItem('ftp_name',clean);rememberTournamentSession(code,j.token);
+   feedback.arriving?.(destination,ticket);
+   setToken(j.token);location.hash=`${destination}?token=${j.token}`;
+  }catch(error){setError(error.message);feedback.notify('reject',ticket)}
+  finally{registrationLock.current=false;setBusy(false)}
+ }
+ async function start(){
+  if(registrationLock.current)return;
+  const ticket=feedback.begin?.();
+  registrationLock.current=true;setBusy(true);
+  try{
+   const r=await fetch(`/api/tournaments/${code}/start`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}),j=await r.json();
+   if(!r.ok)throw new Error(j.error||'Could not start tournament.');
+   await load();
+  }catch(error){setError(error.message);feedback.notify('reject',ticket)}
+  finally{registrationLock.current=false;setBusy(false)}
+ }
  async function copyInvite(){const link=`${location.origin}${location.pathname}#/tournament/${code}`;await shareGameInvite('tournament',code,link);setCopied(true);setTimeout(()=>setCopied(false),1500)}
- const screen=tournamentScreen(tournament,session);
  if(view&&tournament&&session?.provisioned&&screen!=='play')return <TournamentResult code={code} tournament={tournament} session={session} onExit={onExit}/>;
  if(view&&tournament&&session?.provisioned&&tournament.status==='break')return <TournamentBreak code={code} tournament={tournament} onExit={onExit}/>;if(view&&tournament&&session?.provisioned&&move)return <TournamentMove code={code} move={move}/>;
  if(view&&tournament&&tournament.status!=='lobby'&&session?.provisioned)return renderTable({token,session:view});

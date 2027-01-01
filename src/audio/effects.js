@@ -1,7 +1,8 @@
-import { gameplayCues, sampleCounts, samplePath, styles } from './sound-library.js';
+import { gameplayCues, interfaceCues, sampleCounts, samplePath, styles } from './sound-library.js';
 import { createAtmosphere } from './atmosphere.js';
 import { audioDefaults, masterLevel } from './preferences.js';
 
+const interfaceLevel = prefs => prefs.sfxMuted ? 0 : Math.min(1, prefs.gameVolume * prefs.interfaceVolume / audioDefaults.gameVolume);
 const priority = new Set(['allin', 'win', 'split']);
 const cueGroups = { deal: 'cardsVolume', flip: 'cardsVolume', flop: 'cardsVolume', fold: 'cardsVolume',
   showdown: 'cardsVolume', call: 'chipsVolume', raise: 'chipsVolume', allin: 'chipsVolume',
@@ -9,6 +10,7 @@ const cueGroups = { deal: 'cardsVolume', flip: 'cardsVolume', flop: 'cardsVolume
 
 export function createEffects({
   AudioContext = globalThis.AudioContext || globalThis.webkitAudioContext,
+  OfflineAudioContext = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext,
   fetcher = globalThis.fetch, now = () => performance.now()
 } = {}) {
   const buffers = new Map();
@@ -19,6 +21,7 @@ export function createEffects({
   let prefs = audioDefaults;
   let context, master, game, ui, room, roomLevel, disposed = false;
   let warmStarted = false;
+  let activating;
 
   function gain(value, next) {
     const node = context.createGain();
@@ -59,7 +62,7 @@ export function createEffects({
         limiter.connect(context.destination);
         master = gain(masterLevel(prefs), limiter);
         game = gain(prefs.gameEnabled && !prefs.sfxMuted ? prefs.gameVolume : 0, master);
-        ui = gain(prefs.sfxMuted ? 0 : prefs.interfaceVolume, master);
+        ui = gain(interfaceLevel(prefs), master);
         room = makeRoom(game);
         roomLevel.gain.value = styles[prefs.style].room;
       } catch {
@@ -70,15 +73,27 @@ export function createEffects({
     return context;
   }
 
-  function load(cue, variant) {
+  function sampleBytes(cue, variant) {
+    return fetcher(samplePath(cue, variant)).then(response => {
+      if (!response.ok) throw Error('Sound file unavailable.');
+      return response.arrayBuffer();
+    });
+  }
+
+  function prepareInterface() {
+    if (!OfflineAudioContext) return;
+    // Decode the short cues without waking an output device or requiring a gesture.
+    let decoder;
+    try { decoder = new OfflineAudioContext(1, 1, 44100); } catch { return; }
+    for (const cue of Object.keys(interfaceCues)) void load(cue, 1, decoder);
+  }
+
+  function load(cue, variant, decoder = context) {
     const name = `${cue}-${variant}`;
     if (!buffers.has(name)) {
-      const request = Promise.resolve().then(() => fetcher(samplePath(cue, variant))).then(response => {
-        if (!response.ok) throw Error('Sound file unavailable.');
-        return response.arrayBuffer();
-      }).then(bytes => context.decodeAudioData(bytes)).catch(() => {
-        buffers.delete(name);
-        return null;
+      const request = sampleBytes(cue, variant).then(bytes => decoder.decodeAudioData(bytes)).catch(() => null).then(buffer => {
+        if (!buffer) buffers.delete(name);
+        return buffer;
       });
       buffers.set(name, request);
     }
@@ -88,12 +103,13 @@ export function createEffects({
   function warm() {
     if (warmStarted) return;
     warmStarted = true;
-    const cues = Object.keys(sampleCounts).sort((a, b) => Number(!gameplayCues[a]) - Number(!gameplayCues[b]));
+    const cues = Object.keys(gameplayCues);
     const samples = [1, 2, 3].flatMap(variant => cues.filter(cue => sampleCounts[cue] >= variant).map(cue => [cue, variant]));
     async function worker() {
       while (samples.length && !disposed) await load(...samples.shift());
     }
     for (let i = 0; i < 3; i++) void worker();
+    for (const cue of Object.keys(interfaceCues)) void load(cue, 1);
   }
 
   function syncAtmosphere() { atmosphere.sync(context, master, prefs); }
@@ -112,7 +128,13 @@ export function createEffects({
     const sounds = !prefs.sfxMuted && (prefs.gameEnabled || prefs.interfaceVolume > 0);
     const environment = atmosphere.active && (prefs.ambienceEnabled || prefs.loungeEnabled);
     if (!masterLevel(prefs) || (!sounds && !environment) || !getContext()) return;
-    resume();
+    if (context.state === 'running') syncAtmosphere();
+    else {
+      const ready = Promise.resolve(context.resume()).then(syncAtmosphere).catch(() => {});
+      const activation = { ready, at: now() };
+      activating = activation;
+      ready.finally(() => { if (activating === activation) activating = null; });
+    }
     if (sounds) warm();
   }
 
@@ -122,29 +144,37 @@ export function createEffects({
     const at = context.currentTime;
     master.gain.setTargetAtTime(masterLevel(prefs), at, .035);
     game.gain.setTargetAtTime(prefs.gameEnabled && !prefs.sfxMuted ? prefs.gameVolume : 0, at, .035);
-    ui.gain.setTargetAtTime(prefs.sfxMuted ? 0 : prefs.interfaceVolume, at, .035);
+    ui.gain.setTargetAtTime(interfaceLevel(prefs), at, .035);
     roomLevel.gain.setTargetAtTime(styles[prefs.style].room, at, .065);
     syncAtmosphere();
   }
 
   function canPlay(bus) {
     return !disposed && context?.state === 'running' && !prefs.sfxMuted && masterLevel(prefs) > 0 &&
-      (bus === 'interface' ? prefs.interfaceVolume > 0 : prefs.gameEnabled && prefs.gameVolume > 0);
+      (bus === 'interface' ? interfaceLevel(prefs) > 0 : prefs.gameEnabled && prefs.gameVolume > 0);
   }
 
-  async function play(cue, { bus = 'game', signal, strength = gameplayCues[cue] ?? .55 } = {}) {
-    const group = cueGroups[cue];
-    if (!sampleCounts[cue] || !canPlay(bus) || signal?.aborted || (group && !prefs[group])) return false;
+  async function play(cue, { bus = 'game', signal, strength = gameplayCues[cue] ?? interfaceCues[cue] ?? .55 } = {}) {
     const started = now();
+    // WebKit can take a fraction of a second to start the output device. Give
+    // only the panel opened by that gesture a bounded chance to play.
+    // Server outcomes and table contacts never wait for an unlock.
+    const opening = bus === 'interface' && cue === 'panel' && started - (activating?.at ?? -Infinity) <= 35;
+    const deadline = opening ? activating.at + 240 : started + 35;
+    if (opening) await activating.ready;
+    const group = cueGroups[cue];
+    if (!sampleCounts[cue] || !canPlay(bus) || signal?.aborted || now() > deadline || (group && !prefs[group])) return false;
     if (bus === 'interface' && started - (recent.get(cue) ?? -Infinity) < 42) return false;
     const variant = (variants.get(cue) ?? 0) % sampleCounts[cue] + 1;
     variants.set(cue, variant);
-    const treatment = styles[prefs.style];
+    const treatment = styles[bus === 'interface' ? 'default' : prefs.style];
     const buffer = await load(cue, variant);
-    if (!buffer || !canPlay(bus) || signal?.aborted || now() - started > 35) return false;
+    if (!buffer || !canPlay(bus) || signal?.aborted || now() > deadline) return false;
     if (bus === 'interface') recent.set(cue, started);
-    if (voices.size >= 6) {
-      const expendable = [...voices].find(voice => !voice.important);
+    const active = [...voices].filter(voice => voice.bus === bus);
+    if (bus === 'interface' && active.length >= 2) return false;
+    if (bus === 'game' && active.length >= 6) {
+      const expendable = active.find(voice => !voice.important);
       if (!priority.has(cue) || !expendable) return false;
       expendable.cut();
     }
@@ -160,7 +190,7 @@ export function createEffects({
     shelf.type = 'highshelf';
     shelf.frequency.value = 2800;
     shelf.gain.value = treatment.presence;
-    const overlap = bus === 'game' ? 1 / Math.sqrt(1 + .3 * voices.size) : 1;
+    const overlap = bus === 'game' ? 1 / Math.sqrt(1 + .3 * active.length) : 1;
     const envelope = gain(strength * overlap * (group ? prefs[group] : 1), bus === 'interface' ? ui : game);
     source.connect(filter);
     filter.connect(shelf);
@@ -170,7 +200,7 @@ export function createEffects({
     const cut = () => {
       try { source.stop(); } catch { /* The sample already ended. */ }
     };
-    const voice = { important: priority.has(cue), cut };
+    const voice = { bus, important: priority.has(cue), cut };
     voices.add(voice);
     signal?.addEventListener('abort', cut, { once: true });
     source.onended = () => {
@@ -190,5 +220,5 @@ export function createEffects({
     Promise.resolve(context?.close()).catch(() => {});
   }
 
-  return { getContext, unlock, resume, update, play, setAtmosphere, dispose };
+  return { getContext, prepareInterface, unlock, resume, update, play, setAtmosphere, dispose };
 }

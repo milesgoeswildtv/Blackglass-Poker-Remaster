@@ -136,7 +136,7 @@ export function StationPanel() {
 }
 
 export function AudioSettings({ openStation }) {
-  const { prefs, update, tableCue, station } = usePokerAudio();
+  const { prefs, update, tableCue, station, interfaceFeedback } = usePokerAudio();
   const state = useStation(station);
 
   return <div className="audioSettings">
@@ -149,10 +149,10 @@ export function AudioSettings({ openStation }) {
     <fieldset><legend><PokerName/> SFX</legend>
       <Toggle checked={prefs.gameEnabled} onChange={gameEnabled => update({ gameEnabled })}>Gameplay sound effects</Toggle>
       <div className="audioLevelRow">
-        <Volume label="Gameplay SFX volume" value={prefs.gameVolume} onChange={gameVolume => update({ gameVolume })}/>
+        <Volume label="SFX volume" value={prefs.gameVolume} onChange={gameVolume => update({ gameVolume })}/>
         <Mute label="Mute PØker SFX" value={prefs.sfxMuted} onChange={sfxMuted => update({ sfxMuted })}/>
       </div>
-      <Volume label="Interface SFX volume" value={prefs.interfaceVolume} onChange={interfaceVolume => update({ interfaceVolume })}/>
+      <Volume label="Interface SFX level" value={prefs.interfaceVolume} onChange={interfaceVolume => update({ interfaceVolume })}/>
       <div className="audioStyleRow">
         <label className="audioSelect">SFX personality
           <select value={prefs.style} onChange={event => update({ style: event.target.value })}>
@@ -160,7 +160,7 @@ export function AudioSettings({ openStation }) {
           </select>
         </label>
         <button type="button" className="pokerSecondary" disabled={!prefs.gameEnabled || prefs.sfxMuted || prefs.masterMuted || !prefs.masterVolume || !prefs.gameVolume}
-          onClick={() => void tableCue('check')}>Preview sound</button>
+          onClick={() => void tableCue('check', { signal: interfaceFeedback.capture() })}>Preview sound</button>
       </div>
     </fieldset>
     <fieldset><legend>Club atmosphere</legend>

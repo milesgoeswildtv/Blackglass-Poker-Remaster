@@ -3,10 +3,11 @@ export const tableSamples = Object.freeze({
   allin: 2, showdown: 2, win: 1, split: 1
 });
 
-export const sampleCounts = Object.freeze({ ...tableSamples, navigate: 2, confirm: 2, cancel: 2 });
+export const interfaceCues = Object.freeze({ panel: .56, confirm: .66, reject: .52, ready: .76 });
+export const sampleCounts = Object.freeze({ ...tableSamples, panel: 1, confirm: 1, reject: 1, ready: 1 });
 
 export function samplePath(cue, variant) {
-  return `/assets/poker-foley/${tableSamples[cue] ? 'table/' : ''}${cue}-${variant}.mp3`;
+  return `/assets/poker-foley/${tableSamples[cue] ? 'table/' : 'interface/'}${cue}-${variant}.mp3`;
 }
 
 export const styles = Object.freeze({
