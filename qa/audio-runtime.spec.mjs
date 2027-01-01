@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { code, reviewAccount, reviewState, token } from './poker-review-fixtures.mjs';
 
 const evidence = 'artifacts/poker-audio';
-const stationName = 'CrashØut StatiØn';
+const stationName = 'CrashØut FM';
 const phone = { width: 360, height: 640 };
 const track = (id, title, duration) => ({
   id, title, duration, creator: 'QA fixture', kind: 'interlude', sources: [{ type: 'audio/wav', url: `/qa-only/${id}.wav` }]
@@ -32,7 +32,7 @@ function fixtureSignal(rate, seconds) {
 async function provideSignal(route) {
   const data = fixtureSignal(16000, route.request().url().endsWith('signal-a.wav') ? 1.7 : 4);
   const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
-  const headers = { 'Accept-Ranges': 'bytes' };
+  const headers = { 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*' };
   if (!range) return route.fulfill({ status: 200, contentType: 'audio/wav', headers, body: data });
   const start = Number(range[1]);
   const end = range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1;
@@ -41,7 +41,7 @@ async function provideSignal(route) {
     headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${data.length}` }, body: data.subarray(start, end + 1) });
 }
 
-async function fixture(page, { catalog = false, denyOnce = false, initialMute = false } = {}) {
+async function fixture(page, { catalog = false, denyOnce = false, initialMute = false, hostedCatalog = false } = {}) {
   const table = reviewState('hand', Date.now());
   await page.addInitScript(({ denyOnce, initialMute }) => {
     if (initialMute) localStorage.setItem('crashout_sfx_muted', '1');
@@ -49,7 +49,9 @@ async function fixture(page, { catalog = false, denyOnce = false, initialMute = 
     const OriginalAudio = window.Audio;
     window.Audio = function Audio(...args) {
       window.testAudio.media++;
-      return new OriginalAudio(...args);
+      const media = new OriginalAudio(...args);
+      window.testAudio.element = media;
+      return media;
     };
     const nativePlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function play() {
@@ -120,10 +122,13 @@ async function fixture(page, { catalog = false, denyOnce = false, initialMute = 
     if (path.startsWith(`/api/tables/${code}`)) return route.fulfill({ json: table });
     return route.fulfill({ status: 404, json: {} });
   });
-  if (catalog) {
-    await page.route('**/station/manifest.json', route => route.fulfill({ json: manifest }));
-    await page.route('**/qa-only/*.wav', provideSignal);
+  if (!hostedCatalog) {
+    await page.route('**/station/manifest.json', route => route.fulfill({
+      json: catalog ? manifest : { version: 1, tracks: [], playlists: [] },
+      headers: { 'Access-Control-Allow-Origin': '*' }
+    }));
   }
+  if (catalog) await page.route('**/qa-only/*.wav', provideSignal);
   return table;
 }
 
@@ -228,7 +233,7 @@ test('missing audio and an unavailable catalog report errors and offer recovery'
   await fixture(page, { catalog: true });
   let catalogAvailable = false;
   await page.route('**/station/manifest.json', route => catalogAvailable
-    ? route.fulfill({ json: manifest }) : route.fulfill({ status: 503, body: 'Unavailable in fixture' }));
+    ? route.fulfill({ json: manifest, headers: { 'Access-Control-Allow-Origin': '*' } }) : route.fulfill({ status: 503, body: 'Unavailable in fixture' }));
   await page.route('**/qa-only/signal-a.wav', route => route.fulfill({ status: 404, body: 'Missing in fixture' }));
   await page.goto('/');
   await openStation(page);
@@ -240,7 +245,6 @@ test('missing audio and an unavailable catalog report errors and offer recovery'
   await expect(dialog.getByRole('alert')).toContainText('could not be loaded');
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(dialog.getByText('Fixture signal B')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Play station' }).click();
   await expect(dialog.getByText('Now playing', { exact: true })).toBeVisible();
 });
 
@@ -408,4 +412,72 @@ test('moving to another table cancels an in-flight chip cue', async ({ page }) =
   await expect(page.locator('.ftp3Stage')).toHaveAttribute('data-street', 'showdown');
   await page.waitForTimeout(450);
   expect(await played(page)).toEqual([]);
+});
+
+test('hosted FM plays both playlists and holds position from lobby to table with SFX independent', async ({ page }, info) => {
+  test.skip(!process.env.FM_VERIFY_HOSTED, 'Run with FM_VERIFY_HOSTED=1 to use the real hosted MP3s.');
+  if (info.project.use.browserName === 'webkit') await page.setViewportSize({ width: 390, height: 844 });
+  const table = await fixture(page, { hostedCatalog: true });
+  await page.goto('/');
+  await openStation(page);
+  const dialog = stationDialog(page);
+  const track = dialog.locator('.stationMetadata h3');
+  const radio = title => dialog.getByRole('radio', { name: title, exact: true });
+  const media = () => page.evaluate(() => ({
+    count: window.testAudio.media, src: window.testAudio.element?.currentSrc,
+    time: window.testAudio.element?.currentTime, paused: window.testAudio.element?.paused,
+    muted: window.testAudio.element?.muted
+  }));
+  async function confirmPlaying(title) {
+    await expect(track).toHaveText(title);
+    await expect(dialog.getByRole('status')).toHaveText('Now playing');
+    await expect.poll(async () => (await media()).time).toBeGreaterThan(0);
+  }
+  await expect(radio('FØlded')).toBeChecked();
+  await expect(track).toHaveText('PØCKET ACES');
+  expect((await media()).count).toBe(0);
+  await radio('CrashØut NetwØrk').check();
+  await expect(track).toHaveText('BØØTLEG BITCH');
+  await radio('FØlded').check();
+  await expect(track).toHaveText('PØCKET ACES');
+  expect((await media()).count).toBe(0);
+  await dialog.getByRole('button', { name: 'Play station' }).click();
+  await confirmPlaying('PØCKET ACES');
+  for (const title of ['RAISE IT', 'RENT ØN RIVER', 'UNDER THE FELT']) {
+    await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+    await confirmPlaying(title);
+  }
+  await radio('CrashØut NetwØrk').check();
+  await confirmPlaying('BØØTLEG BITCH');
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await confirmPlaying('TIME HØP');
+  await radio('FØlded').check();
+  await confirmPlaying('PØCKET ACES');
+  await dialog.getByRole('button', { name: 'Pause station' }).click();
+  for (const [playlist, title] of [['CrashØut NetwØrk', 'BØØTLEG BITCH'], ['FØlded', 'PØCKET ACES']]) {
+    await radio(playlist).check();
+    await expect(track).toHaveText(title);
+    await expect(dialog.getByRole('status')).toHaveText('Paused');
+    expect((await media()).paused).toBe(true);
+  }
+  await dialog.getByRole('button', { name: 'Play station' }).click();
+  await confirmPlaying('PØCKET ACES');
+  const before = await media();
+  await dialog.getByRole('button', { name: 'Close audio controls' }).click();
+  await page.evaluate(({ code, token }) => { location.hash = `#/table/${code}?token=${token}`; }, { code, token });
+  await expect(page.locator('.ftp3Stage')).toBeVisible();
+  await openStation(page);
+  await expect(track).toHaveText('PØCKET ACES');
+  const after = await media();
+  expect(after.src).toBe(before.src);
+  expect(after.time).toBeGreaterThanOrEqual(before.time);
+  expect(after.count).toBe(1);
+  await dialog.getByRole('button', { name: 'Mute station', exact: true }).click();
+  expect((await media()).muted).toBe(true);
+  await dialog.getByRole('button', { name: 'Close audio controls' }).click();
+  await send(page, table);
+  await expect.poll(() => page.evaluate(() => window.testAudio.element.currentTime)).toBeGreaterThan(after.time);
+  const checked = { ...table, actionLog: [action(table, 'fm-check', table.players[1], 'check')] };
+  await send(page, checked);
+  await expect.poll(() => played(page)).toContain('check');
 });

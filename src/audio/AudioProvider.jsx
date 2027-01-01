@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createStation, stationPreferenceKey, STATION_NAME } from '../../packages/crashout-station/index.js';
+import { createStation, stationPreferenceKey, STATION_NAME, stationManifestUrl } from '../../packages/crashout-station/index.js';
 import { AudioContext } from './audio-context.js';
 import { AudioSettings, StationPanel } from './AudioControls.jsx';
 import { createEffects } from './effects.js';
@@ -9,7 +9,8 @@ import './audio.css';
 function createAudio() {
   const effects = createEffects();
   const station = createStation({
-    manifestUrl: import.meta.env.VITE_CRASHOUT_STATION_MANIFEST || '/station/manifest.json',
+    manifestUrl: import.meta.env.VITE_CRASHOUT_STATION_MANIFEST || stationManifestUrl,
+    defaultPlaylistId: 'folded',
     getAudioContext: effects.getContext
   });
   return { effects, station };
@@ -46,7 +47,10 @@ export function PokerAudioProvider({ children }) {
     const sync = event => {
       if (event.key === audioPreferenceKey) apply(loadAudioPreferences(), { persist: false });
       if (event.key === stationPreferenceKey && event.newValue) {
-        try { station.setPreferences(JSON.parse(event.newValue), { persist: false }); } catch { /* Ignore invalid settings. */ }
+        try {
+          const { volume, muted, enabled } = JSON.parse(event.newValue);
+          station.setPreferences({ volume, muted, enabled }, { persist: false });
+        } catch { /* Ignore invalid settings. */ }
       }
     };
     window.addEventListener('pointerup', unlock, true);

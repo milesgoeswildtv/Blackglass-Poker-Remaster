@@ -18,14 +18,21 @@ function read(adapter) {
 
 function localPreferences() {
   return {
-    read: () => JSON.parse(globalThis.localStorage.getItem(stationPreferenceKey)),
-    write: value => globalThis.localStorage.setItem(stationPreferenceKey, JSON.stringify(value))
+    read: () => ({
+      ...JSON.parse(globalThis.localStorage.getItem(stationPreferenceKey)),
+      playlistId: globalThis.sessionStorage.getItem(stationPreferenceKey)
+    }),
+    write: ({ playlistId, ...mix }) => {
+      globalThis.localStorage.setItem(stationPreferenceKey, JSON.stringify(mix));
+      if (playlistId) globalThis.sessionStorage.setItem(stationPreferenceKey, playlistId);
+      else globalThis.sessionStorage.removeItem(stationPreferenceKey);
+    }
   };
 }
 
 export function createStation({
   manifestUrl, baseUrl = globalThis.location?.href, fetcher = globalThis.fetch,
-  createMedia = () => new Audio(), preferenceAdapter = localPreferences(), getAudioContext
+  createMedia = () => new Audio(), preferenceAdapter = localPreferences(), getAudioContext, defaultPlaylistId
 }) {
   const listeners = new Set();
   const initialPreferences = read(preferenceAdapter);
@@ -99,8 +106,15 @@ export function createStation({
         publish({ status: 'paused' });
       }
     },
-    ended: () => { if (intended) next(); },
-    error: () => { if (intended) sourceFailed(); },
+    ended: () => { if (intended && media.ended) move(1); },
+    error: () => {
+      if (intended && media.error) {
+        // The play() rejection and the media error can describe the same failed source.
+        // Defer the event so the rejected attempt is handled only once.
+        const current = attempt;
+        queueMicrotask(() => { if (current === attempt && intended && media.error) sourceFailed(); });
+      }
+    },
     timeupdate: updatePosition,
     durationchange: updatePosition
   };
@@ -168,6 +182,7 @@ export function createStation({
     }
     intended = false;
     attempt++;
+    media.pause();
     publish({ status: 'error', error: 'This audio could not be loaded. Retry or skip to the next track.' });
   }
 
@@ -216,12 +231,14 @@ export function createStation({
     return true;
   }
 
-  function next() {
+  function move(direction) {
     if (!playlist?.tracks.length) return;
-    const continuePlaying = intended;
+    const continuePlaying = intended || state.status === 'error';
+    const wasPaused = state.status === 'paused';
     pause();
-    selectTrack((state.index + 1) % playlist.tracks.length);
+    selectTrack((state.index + direction + playlist.tracks.length) % playlist.tracks.length);
     if (continuePlaying) play();
+    else if (wasPaused) publish({ status: 'paused' });
   }
 
   async function load() {
@@ -240,6 +257,7 @@ export function createStation({
         publish({ playlists: catalog.playlists });
         const preferred = state.preferences.playlistId;
         const selected = catalog.playlists.find(item => item.id === preferred && item.tracks.length)
+          ?? catalog.playlists.find(item => item.id === defaultPlaylistId && item.tracks.length)
           ?? catalog.playlists.find(item => item.id === catalog.defaultPlaylist && item.tracks.length)
           ?? catalog.playlists.find(item => item.tracks.length);
         choosePlaylist(selected?.id);
@@ -272,13 +290,15 @@ export function createStation({
       return () => listeners.delete(listener);
     },
     getSnapshot: () => state,
-    load, play, pause, next, setPreferences,
+    load, play, pause, next: () => move(1), previous: () => move(-1), setPreferences,
     setPlaylist(id) {
       if (id === state.playlistId || !state.playlists.some(item => item.id === id)) return;
       const continuePlaying = intended;
+      const wasPaused = state.status === 'paused';
       setPreferences({ playlistId: id });
       if (id !== state.playlistId) choosePlaylist(id);
       if (continuePlaying) play();
+      else if (wasPaused && state.track) publish({ status: 'paused' });
     },
     setMix({ master = 1, duck = 1 } = {}) {
       masterLevel = Math.min(1, Math.max(0, master));

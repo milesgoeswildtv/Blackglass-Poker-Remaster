@@ -56,7 +56,7 @@ function StationDockContent({ audio }) {
   return <div className="stationDock" role="group" aria-label={STATION_NAME}>
     <button type="button" className="stationDockOpen" aria-label={`Open ${STATION_NAME}`} title={STATION_NAME}
       onClick={event => audio.open('station', event.currentTarget)}>
-      <StationIcon/><span>StatiØn</span>{playing(state.status) && <i aria-hidden="true"/>}
+      <StationIcon/><span>{STATION_NAME}</span>{playing(state.status) && <i aria-hidden="true"/>}
     </button>
     <PlayButton station={audio.station} state={state} compact/>
     {state.track && <button type="button" className="stationDockMute" aria-label="Mute station"
@@ -119,14 +119,18 @@ export function StationPanel() {
     </div>}
     <div className="stationTransport">
       <PlayButton station={station} state={state}/>
+      {state.track && <button type="button" className="pokerSecondary" onClick={station.previous}>Previous</button>}
       {state.track && <button type="button" className="pokerSecondary" onClick={station.next}>Next</button>}
       {!state.track && state.status === 'error' && <button type="button" className="pokerSecondary" onClick={station.load}>Reload station</button>}
     </div>
-    {state.playlists.length > 1 && <label className="audioSelect">Playlist
-      <select value={state.playlistId || ''} onChange={event => station.setPlaylist(event.target.value)}>
-        {state.playlists.map(item => <option key={item.id} value={item.id} disabled={!item.tracks.length}>{item.title}</option>)}
-      </select>
-    </label>}
+    {state.playlists.length > 0 && <fieldset className="stationPlaylists">
+      <legend>Playlist</legend>
+      {state.playlists.map(item => <label className="stationPlaylist" key={item.id}>
+        <input type="radio" name="station-playlist" checked={item.id === state.playlistId}
+          disabled={!item.tracks.length} onChange={() => station.setPlaylist(item.id)}/>
+        <span>{item.title}</span>
+      </label>)}
+    </fieldset>}
     <StationBasic station={station} state={state}/>
   </section>;
 }

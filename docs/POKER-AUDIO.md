@@ -1,4 +1,4 @@
-# PØker audio and CrashØut StatiØn
+# PØker audio and CrashØut FM
 
 PØker ships an original effects library and a separate station player. The release starts with an empty station catalog. When the owner publishes programming, the player reads it from the configured catalog.
 
@@ -10,15 +10,13 @@ Action POSTs and WebSocket state messages both feed the table connection. The co
 
 In normal motion, each pass of the hole-card deal gets one light brush. An all-in board advances flop, turn and river on the same animation timeline as their cues. Only opponents' newly visible faces trigger a showdown cue because the seated viewer can already see their own cards. Pots move to the listed winners with one cue per displayed pot. Uncalled returns, blinds, turn clocks and knockouts are silent.
 
-Audio unlocks after a trusted pointer or keyboard gesture. Loading or locked samples that miss their visible beat are dropped. Table audio uses a separate effects gain and limiter. CrashØut StatiØn keeps its own volume, mute and playback controls. Master Audio still controls both. Audio settings are available from Appearance and from the Room drawer. Table SFX settings use `poker.audio.v1` and migrate the old `crashout_sfx_volume` and `crashout_sfx_muted` values. The station owns the separate `crashout.station.v1` preferences.
+Audio unlocks after a trusted pointer or keyboard gesture. Loading or locked samples that miss their visible beat are dropped. Table audio uses a separate effects gain and limiter. CrashØut FM keeps its own volume, mute and playback controls. Master Audio still controls both. Audio settings are available from Appearance and from the Room drawer. Table SFX settings use `poker.audio.v1` and migrate the old `crashout_sfx_volume` and `crashout_sfx_muted` values. The station owns the separate `crashout.station.v1` preferences.
 
-## Publishing station content
+## CrashØut FM catalog
 
-The reusable module lives in [packages/crashout-station](../packages/crashout-station/README.md). It owns catalog parsing, one media session, playlist progression, errors, preferences and independent gain. It can be packed and installed independently of PØker and has no game or authentication dependency.
+FØlded reads the [NetwØrk catalog](https://crashout-fm.pages.dev/station/manifest.json) and starts with FØlded selected in a fresh session. NetwØrk starts with CrashØut NetwØrk. Click the FM display on the lobby or table to choose either playlist. Volume and mute are local to each app. The playlist selection lasts for the current browser tab session.
 
-PØker uses `/station/manifest.json` by default. This static catalog ships empty with public cross-origin headers. For a shared, independently updated catalog, host the manifest and owner media as described in the package guide and set `VITE_CRASHOUT_STATION_MANIFEST` in the frontend build to that public HTTPS manifest. Configure each participating game to the same endpoint. The initial configuration requires a build. Subsequent changes to the catalog or media on that host can be published without a frontend build. The initial ordered playlist service uses public catalog and media storage.
-
-Settings can be shared by apps on one origin. Other origins use their own local storage until a Network preference adapter is connected. The package documents that adapter and the separate requirements for cross-app playback handoff. Network profile sync and synchronized broadcasting remain future integrations.
+The [shared player](../packages/crashout-station/README.md) supports the same catalog schema in both apps. Publish updates with the importer in the NetwØrk repository. FØlded can override the catalog URL for local QA with `VITE_CRASHOUT_STATION_MANIFEST`.
 
 ## Verification
 

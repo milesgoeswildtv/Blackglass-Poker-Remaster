@@ -1,4 +1,5 @@
-export const STATION_NAME = 'CrashØut StatiØn';
+export const STATION_NAME = 'CrashØut FM';
+export const stationManifestUrl = 'https://crashout-fm.pages.dev/station/manifest.json';
 
 const identifier = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const kinds = new Set(['track', 'announcement', 'interlude']);
