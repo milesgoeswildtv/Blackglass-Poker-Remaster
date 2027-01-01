@@ -1,5 +1,15 @@
 # FØLDED · Operation Breakpoint
 
+## Launch giveaway handoff
+
+The isolated staging Worker and NetwØrk Pages site serve FØLDED `95b2ab3` and NetwØrk `646ab28`. The FØLDED host lobby offers a share link and opens an editable NetwØrk Feed draft for listed tournaments with seats available. The draft uses the existing Publish action and audience settings. The Feed displays a **Join FØLDED tournament** link for valid invitations. The game retains the tournament code across NetwØrk sign-in. Registration still respects the host’s tournament rules and capacity. [Staging deployment](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53186944415)
+
+Seven FØLDED browser checks and two NetwØrk browser checks passed. They covered desktop and mobile copy and sharing, keeping seat credentials out of invite URLs, explicit Feed publication, link validation and sign-in continuity. A separate hosted browser smoke confirmed both deployed staging sign-in screens preserved the invite destination. The hosted smoke exercised signed-out navigation. The signed-in Feed publish and lobby flows used local browser fixtures.
+
+The complimentary license migration was applied only to Supabase staging. A rollback-only check verified that the existing entitlement check recognizes a zero-cost complimentary record, rejects duplicate licenses, and rejects complimentary records with Stripe transaction identifiers. Production has no complimentary grant yet. The operator must match the requester to the canonical NetwØrk account before recording a grant. The zero-cost entitlement has an audit reason and leaves Stripe and CØIN wallets unaffected.
+
+The staging workflow published both updated candidates. The staging Supabase Management API token again returned HTTP 401 during Auth provisioning. Stripe staging checkout continues to report unavailable, the connected Stripe account exposes Live mode only, and the hosted load and uninterrupted 24-hour soak have not started. The durable runner now pins the giveaway pair. Production merge and deployment remain on hold. NetwØrk’s live `main` advanced to `7ee64a5` since the earlier plan, so reconcile upstream before certifying the production release pair. [Durable runner setup](https://github.com/milesgoeswildtv/crashout-network/blob/ops/folded-clearance-runner/scripts/clearance/README.md)
+
 ## Final Clearance
 
 **Production launch remains on hold.** Hosted OAuth passed on the candidate pair. The Stripe checkout, hosted capacity, and continuous 24-hour active-game soak gates remain open.
