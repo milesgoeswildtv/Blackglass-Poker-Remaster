@@ -26,6 +26,24 @@ test('public join returns a stable tournament token and session resolves its cur
 
 test('non-host cannot start the public tournament',async()=>{const env=environment(),created=await asJson(await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Host',blindStructure:[[10,20],[20,40]]})}),env)),code=created.body.code,joined=await asJson(await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Guest'})}),env)),start=await asJson(await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${code}/start`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:joined.body.token})}),env));assert.equal(start.status,403);assert.match(start.body.error,/host only/i)});
 
+test('a linked tournament session belongs to the signed-in account',async()=>{
+ const env=environment(),owner='network:owner',other='network:other',origin='https://fulltilt.test/api/tournaments';
+ const created=await asJson(await handleTournamentApi(new Request(origin,{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({hostName:'Host',accountId:owner,blindStructure:[[10,20],[20,40]]})
+ }),env,owner));
+ assert.equal(created.status,201);
+ const {code,token}=created.body;
+ const session=()=>new Request(`${origin}/${code}/session?token=${token}&accountId=${owner}`);
+ assert.equal((await handleTournamentApi(session(),env,owner)).status,200);
+ assert.equal((await handleTournamentApi(session(),env,other)).status,403);
+ const switched=await handleTournamentApi(new Request(`${origin}/${code}/start`,{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})
+ }),env,other);
+ assert.equal(switched.status,403);
+ assert.equal(env.objects.get(code).coordinator.data.status,'lobby');
+});
+
 test('table proxy refuses to strand a player before child tables are provisioned',async()=>{const env=environment(),created=await asJson(await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Host',blindStructure:[[10,20],[20,40]]})}),env)),r=await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${created.body.code}/table?token=${created.body.token}`),env),j=await r.json();assert.equal(r.status,409);assert.match(j.error,/still in the lobby/i)});
 
 test('authenticated table proxy overwrites a forged action token before reaching the child table',async()=>{const x=runningProxyEnvironment(),r=await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments/ABC123/table/action?token=real-token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:'forged-token',type:'fold'})}),x.env);assert.equal(r.status,200);const forwarded=x.request(),body=await forwarded.json();assert.equal(new URL(forwarded.url).pathname,'/action');assert.equal(body.token,'real-token');assert.equal(body.type,'fold')});

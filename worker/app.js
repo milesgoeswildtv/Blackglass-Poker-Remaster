@@ -24,6 +24,7 @@ import{armPostgame as armPostgameWindow,postgameExpired,postgameFields}from'./po
 import{createThrowableEvent}from'./throwables.js';
 const CHAT_LIMIT=100,SPECTATOR_LIMIT=100,ACTION_LOG_LIMIT=80,CODE_RETRIES=8,MTT_BALANCE_POLL_MS=1000,MTT_SYNC_RETRY_BASE_MS=2000,MTT_SYNC_RETRY_MAX_MS=30000,TURN_REMINDER_AFTER_MS=18000,TURN_REMINDER_MIN_BUFFER_MS=5000,MTT_CONTROL_TYPES=new Set(['start','pause','resume','kick','end','addbot']);
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}})}
+const NETWORK_RETRY_MS=10_000;
 function token(n=20){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<n;i++)s+=a[secureInt(a.length)];return s}
 function cleanName(v){return String(v||'').trim().replace(/\s+/g,' ').slice(0,24)}
 function cleanMessage(v){return String(v||'').trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,280)}
@@ -68,7 +69,10 @@ async load(){await super.load();if(!this.data)return;this.data.createdAt??=null;
 async syncAccountStats(){const d=this.data;if(!d||!this.env?.ACCOUNTS)return true;const linked=d.players.filter(p=>p.accountId&&!p.testBot);if(!linked.length)return true;const source=this.isMTT()?`tournament:${d.tournamentCode}`:`table:${d.code}`,results=await Promise.allSettled(linked.map(async p=>{const stub=this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(p.accountId)),r=await stub.fetch(new Request('https://account.internal/stats/checkpoint',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({source,stats:{handsPlayed:p.stats?.handsPlayed||0,knockouts:p.stats?.knockouts||0,biggestPot:p.stats?.biggestPotWon||0,chipsWon:p.stats?.chipsWon||0}})}));if(!r.ok){const b=await r.json().catch(()=>({}));throw Error(b.error||`Account stat sync failed with ${r.status}.`)}}));return results.every(r=>r.status==='fulfilled')}
 async save(){await super.save();
  const d=this.data;
- if(d?.street==='finished'&&this.networkMatchPending())await this.state.storage.setAlarm(Date.now()+1000);
+ if(d?.street==='finished'&&this.networkMatchPending()){
+  const now=Date.now(),scheduled=await this.state.storage.getAlarm?.();
+  if(scheduled==null||scheduled>now+NETWORK_RETRY_MS)await this.state.storage.setAlarm(now+1000);
+ }
  if(this.data?.accountStatsDirty){this.capturePlayerReturn();if(await this.syncAccountStats()){this.data.accountStatsDirty=false;await super.save()}}}
 capturePlayerReturn(){
  const d=this.data,at=Number(d?.lastResult?.finishedAt);
@@ -102,7 +106,7 @@ async finishCoinTable(){
     d.networkMatchReported=true;
     await super.save();
    }catch{
-    await this.state.storage.setAlarm(Date.now()+10000);
+    await this.state.storage.setAlarm(Date.now()+NETWORK_RETRY_MS);
     return false;
    }
   }
@@ -131,7 +135,7 @@ async finishCoinTable(){
    await super.save();
   }
   // Use the same command and placement order after a timeout or a Worker restart.
-  await this.state.storage.setAlarm(Date.now()+10000);
+  await this.state.storage.setAlarm(Date.now()+NETWORK_RETRY_MS);
   return false;
  }
 }

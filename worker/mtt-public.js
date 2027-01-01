@@ -11,7 +11,13 @@ function coordinator(env,tournamentCode){if(!env?.TOURNAMENTS)throw Error('Tourn
 function tournamentChat(env,tournamentCode){if(!env?.TOURNAMENT_CHATS)throw Error('Tournament chat binding unavailable.');return env.TOURNAMENT_CHATS.get(env.TOURNAMENT_CHATS.idFromName(tournamentCode))}
 async function read(response){const body=await response.json().catch(()=>({}));return{response,body}}
 function forward(stub,path,req,body){return stub.fetch(new Request(`https://tournament${path}`,{method:req.method,headers:req.headers,body:req.method==='GET'?undefined:body,duplex:body?'half':undefined}))}
-async function sessionFor(stub,token){const{response,body}=await read(await stub.fetch(new Request(`https://tournament/session?token=${encodeURIComponent(token||'')}`)));if(!response.ok)throw Object.assign(Error(body.error||'Invalid tournament session.'),{status:response.status});return body}
+function sessionRequest(token,accountId){
+ const url=new URL('https://tournament/session');
+ url.searchParams.set('token',token||'');
+ if(accountId)url.searchParams.set('accountId',accountId);
+ return new Request(url);
+}
+async function sessionFor(stub,token,accountId){const{response,body}=await read(await stub.fetch(sessionRequest(token,accountId)));if(!response.ok)throw Object.assign(Error(body.error||'Invalid tournament session.'),{status:response.status});return body}
 async function requestBody(req){if(req.method==='GET'||req.method==='HEAD')return{raw:undefined,json:{}};const raw=await req.clone().text();let parsed={};if(raw)try{parsed=JSON.parse(raw)}catch{throw Object.assign(Error('Invalid JSON body.'),{status:400})}return{raw,json:parsed}}
 function tableProxyMethod(route){if(route==='action'||route==='chat'||route==='throwable')return'POST';if(route==='ws'||route==='')return'GET';return null}
 function childRequest(req,{path,token,parsed}){
@@ -20,7 +26,7 @@ function childRequest(req,{path,token,parsed}){
  headers.set('content-type','application/json');const body=JSON.stringify({...parsed.json,token});return new Request(target,{method:req.method,headers,body});
 }
 
-export async function handleTournamentApi(req,env){
+export async function handleTournamentApi(req,env,accountId=null){
  const u=new URL(req.url);
  if(u.pathname==='/api/tournaments'&&req.method==='POST'){
   let input;try{input=await req.json()}catch{return json({error:'Invalid tournament configuration.'},400)}
@@ -36,17 +42,17 @@ export async function handleTournamentApi(req,env){
  const tournamentCode=match[1],route=match[2]||'state',tableRoute=match[3]||'',stub=coordinator(env,tournamentCode);
  if(route==='state'&&req.method==='GET')return stub.fetch(new Request('https://tournament/state'));
  if(route==='join'&&req.method==='POST'){const{raw}=await requestBody(req);return forward(stub,'/join',req,raw)}
- if(route==='session'&&req.method==='GET')return stub.fetch(new Request(`https://tournament/session${u.search}`));
+ if(route==='session'&&req.method==='GET')return stub.fetch(sessionRequest(u.searchParams.get('token'),accountId));
  if(route==='recover'&&req.method==='POST'){const{raw}=await requestBody(req);return forward(stub,'/recover',req,raw)}
  if(['start','pause','resume','end'].includes(route)&&req.method==='POST'){
   let parsed;try{parsed=await requestBody(req)}catch(e){return json({error:e.message},e.status||400)}const token=String(parsed.json.token||'');
-  let session;try{session=await sessionFor(stub,token)}catch(e){return json({error:e.message},e.status||403)}if(!session.session?.host)return json({error:'Tournament host only.'},403);
+  let session;try{session=await sessionFor(stub,token,accountId)}catch(e){return json({error:e.message},e.status||403)}if(!session.session?.host)return json({error:'Tournament host only.'},403);
   return stub.fetch(new Request(`https://tournament/${route}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({now:Date.now()})}));
  }
  if(route==='chat'){
   if(!['GET','POST'].includes(req.method))return methodNotAllowed('GET, POST');
   let parsed;try{parsed=await requestBody(req)}catch(e){return json({error:e.message},e.status||400)}const token=String(u.searchParams.get('token')||parsed.json.token||'');
-  let session;try{session=await sessionFor(stub,token)}catch(e){return json({error:e.message},e.status||403)}const s=session.session;if(!s?.playerId)return json({error:'Tournament player session required.'},403);
+  let session;try{session=await sessionFor(stub,token,accountId)}catch(e){return json({error:e.message},e.status||403)}const s=session.session;if(!s?.playerId)return json({error:'Tournament player session required.'},403);
   let chatStub;try{chatStub=tournamentChat(env,tournamentCode)}catch(e){return json({error:e.message},503)}
   if(req.method==='GET')return chatStub.fetch(new Request('https://chat/state'));
   return chatStub.fetch(new Request('https://chat/message',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({senderId:s.playerId,name:s.name,tableNumber:s.tableNumber,message:parsed.json.message})}));
@@ -54,7 +60,7 @@ export async function handleTournamentApi(req,env){
  if(route==='table'){
   const expected=tableProxyMethod(tableRoute);if(expected&&req.method!==expected)return methodNotAllowed(expected);
   let parsed;try{parsed=await requestBody(req)}catch(e){return json({error:e.message},e.status||400)}const token=String(u.searchParams.get('token')||parsed.json.token||'');
-  let session;try{session=await sessionFor(stub,token)}catch(e){return json({error:e.message},e.status||403)}const s=session.session,t=session.tournament;
+  let session;try{session=await sessionFor(stub,token,accountId)}catch(e){return json({error:e.message},e.status||403)}const s=session.session,t=session.tournament;
   if(['lobby','starting'].includes(t?.status)||!s?.provisioned){const starting=t?.status==='starting';return json({error:starting?'Tournament tables are still being prepared.':'Tournament is still in the lobby.',tournament:t,session:s},409)}if(!s?.tableKey)return json({error:'No active tournament table is assigned to this player.'},409);
   const tableStub=env.TABLES.get(env.TABLES.idFromName(s.tableKey)),path=tableRoute==='ws'?'websocket':tableRoute||'state';
   return tableStub.fetch(childRequest(req,{path,token,parsed}));
