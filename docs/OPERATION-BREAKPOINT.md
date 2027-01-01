@@ -16,6 +16,12 @@ The release owner moved the continuous 24-hour active-game soak to follow-up ope
 
 Launch still requires a signed-in hosted account, wallet and entitlement check on the release pair, a verified Stripe Test Mode checkout, and a successful capacity run on isolated hosted infrastructure. The sections below retain the evidence and criteria from earlier runs.
 
+### Staging credential preparation
+
+A dedicated temporary Stripe sandbox now has an active USD 500-cent one-time Tournament License price `price_1UtBucDyIoPNr89TBZ6HFFpt` and snapshot destination `we_1UtBudDyIoPNr89Tj2OWsfEQ` pointing to the dedicated staging Supabase project. The earlier destination in the account's built-in Test Mode remains available. The temporary sandbox expires January 8, 2027. Replace its credentials with an ongoing sandbox credential before relying on checkout beyond that date.
+
+NetwØrk `280bd94` accepts the official temporary Stripe sandbox credential only in the dedicated staging project. All four checkout and webhook tests passed. Staging runs version 5 of `poker-host-checkout`, `poker-host-webhook`, and `poker-host-access`. Staging still reported checkout unavailable before the secrets were installed. The named GitHub and Supabase CLI sign-ins are pending. The staging workflow update and temporary credential values are prepared outside the production deployment path. No checkout or payment was completed in the temporary sandbox.
+
 ### Current release preparation
 
 - NetwØrk `6690cda` reconciles the giveaway candidate with `main` at `7ee64a5`. It passed the build, type checking, migration structure checks and both Feed invitation browser checks. The production migration inventory already includes DeØen catalogue migrations `20270101041036` and `20270101120000` and the complimentary host license `20270101191728`. The three older FØLDED tournament migrations remain pending there. [Integrated NetwØrk release candidate](https://github.com/milesgoeswildtv/crashout-network/tree/ops/folded-launch-integration)

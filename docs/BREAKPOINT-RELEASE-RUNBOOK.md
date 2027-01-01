@@ -1,6 +1,6 @@
 # FØLDED and CRASHØUT NETWØRK production release
 
-**Release is on hold.** Verify the hosted account and wallet integration, Stripe Test Mode checkout, and hosted capacity for the pair being promoted. The current candidate pair is FØLDED `dec4958` and NetwØrk `6690cda`. Keep the exact source revisions recorded throughout promotion. Schedule the continuous 24-hour active-game soak as follow-up operations.
+**Release is on hold.** Verify the hosted account and wallet integration, Stripe Test Mode checkout, and hosted capacity for the pair being promoted. The current candidate pair is FØLDED `dec4958` and NetwØrk `280bd94`. Keep the exact source revisions recorded throughout promotion. Schedule the continuous 24-hour active-game soak as follow-up operations.
 
 ## Production baseline and release checks
 
