@@ -1,5 +1,32 @@
 # FØLDED · Operation Breakpoint
 
+## Final Clearance
+
+**Production launch remains on hold.** Hosted OAuth passed on the candidate pair. The Stripe checkout, hosted capacity, and continuous 24-hour active-game soak gates remain open.
+
+### Deployed staging and verified evidence
+
+Both isolated sites serve deployment markers for FØLDED `c333f3744fe82a6fab24b8c103461293d4be52da` and CRASHØUT NETWØRK `c200e8c136594c3271035f65dcedeea30f4af445`. The Workflow published the FØLDED Worker and NetwØrk Pages site, then stopped when Supabase rejected the staging GitHub Actions Management API token with HTTP 401. The hosted verification was subsequently run against those deployed candidates with four separate staging Auth accounts. [Staging deployment 53155167460](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53155167460)
+
+The isolated database `ehoiimqjovoecqjgpksl` received the three candidate tournament migrations. The staged Edge deployments are `network-game-events` v7, `poker-host-checkout` v4, `poker-host-access` v4 and `poker-host-webhook` v4. The authoritative staging baseline reconciled with zero open escrows, invalid entries, negative wallets or discrepancies. The temporary provisioner was closed with HTTP 410, the four fixture login grants were expired, and their four wallets retained a combined 400 synthetic CØIN. No room entry or host-license order was recorded for those accounts.
+
+| Certification gate | Final Clearance evidence |
+| --- | --- |
+| Hosted OAuth | **Passed for sign-in and session behavior.** Four distinct accounts signed into hosted NetwØrk Auth, refreshed their sessions, loaded the staged consent page, approved the staged client, returned through the FØLDED OAuth callback and matched the expected NetwØrk identities. Logout cleared the game cookie, the signed-out route returned 401, and re-login restored the original identity. The separate wallet and entitlement bridge check failed when the candidate Worker’s retained adapter credential was rejected by the staging Edge function. |
+| Stripe Test Mode Tournament License | **Blocked.** The staging checkout returned `available: false` and advertised a $5 USD offer. The Stripe connection exposed Live mode only. There is no sandbox Checkout session, signed Stripe delivery, or licensed-host result for this gate. The previous isolated webhook test remains separate evidence. |
+| Hosted capacity | **Blocked before load.** The paired release preflight passed the deployment marker checks. The supervisor captured a nonzero preflight failure when its staging service-role credential was absent. The staging wallet/entitlement bridge also requires a matching adapter credential. Staging PostgreSQL reported 60 `max_connections`. No hosted load ceiling or capacity result was established. |
+| Continuous 24-hour active-game soak | **Not started.** A staging-only runner and Linux systemd units are prepared. They enforce the release pair, hold concurrent WebSockets, run real game actions, reconcile every wave with staging wallets, record timestamped samples, stop for gaps or discrepancies and alert on failure through journald and the operator’s configured destination. The 134-second local smoke remains local evidence. The durable runner, credentials and approved staging workload are still needed. |
+
+The hosted OAuth evidence is preserved alongside this report. Staging Edge logs recorded the wallet and entitlement adapter’s HTTP 401 separately from the verified Auth sign-in. The initial local HTTP probe failed because it had not enabled the Cloud proxy. A proxy-enabled retry reached the staged release and the isolated Auth run above. No live deployment, live stress test or real payment took place. [Hosted evidence](breakpoint-final-clearance-evidence.json)
+
+### Remaining operator actions
+
+1. Replace `SUPABASE_ACCESS_TOKEN` in GitHub’s **crashout-network → Settings → Environments → staging → Environment secrets** with a valid Management API token for the isolated staging project. Configure `FOLDED_OPERATIONS_SECRET` there with a separate secret also held by the runner. Rerun **Verify FØLDED staging release** on `ops/folded-staging`. The workflow will pair a fresh staging Worker adapter key with its Edge hash and verify the authoritative wallet and entitlement bridge. [Staging workflow](https://github.com/milesgoeswildtv/crashout-network/actions/workflows/verify-folded-staging.yml)
+2. Connect or provision a Stripe sandbox. Create a one-time USD 500-cent price. Set the sandbox key, Price ID and webhook signing secret in the staging Supabase Edge Function secret store and point the sandbox webhook to the staged `poker-host-webhook` endpoint. The runner instructions list the exact environment names and events. Verify a real sandbox Checkout session, idempotent webhook delivery, exactly one paid host entitlement, and matching wallet balances before and after. [Staging setup and Stripe verification](https://github.com/milesgoeswildtv/crashout-network/blob/ops/folded-clearance-runner/scripts/clearance/README.md)
+3. Confirm the staging load limits with the infrastructure owner, including the 20-tournament, 15-table and 1,120-socket endpoint of the staged ramp. Provide a persistent Linux Node 24 host with systemd, disk and a failure-alert destination. Install the supplied service units and configure its staging-only credentials. Provision the approved synthetic player pool, run capacity, then start and monitor the full soak after a clean pass. Freeze the tested staging deployments during the soak. [Persistent runner setup](https://github.com/milesgoeswildtv/crashout-network/blob/ops/folded-clearance-runner/scripts/clearance/README.md)
+
+The release and rollback plan accounts for the current production migration history and the shared authoritative ledger. Any later merged or rebased release that changes executable code needs verification of the resulting release pair. [Production deployment and rollback plan](BREAKPOINT-RELEASE-RUNBOOK.md)
+
 ## Final phase
 
 **Production launch certification remains on hold.** The isolated recovery and mixed workload passed after a checkpoint validation correction. Hosted OAuth, Stripe Test Mode, hosted capacity and the continuous 24-hour active-game soak still require verification. No production deployment, real payment, or production stress test was performed. The work builds on FØLDED `2264d93` and CRASHØUT NETWØRK `80b6003`.
