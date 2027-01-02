@@ -2,6 +2,8 @@
 
 PØker plays interface and table sound effects alongside the separate CrashØut FM player. The lobby cinematics are silent.
 
+FM starts after the catalog is ready and the listener clicks, taps, or presses Enter or Space outside the FM controls. Muted and disabled stations stay quiet. After a manual pause, other page interactions leave playback paused. If the browser blocks playback, the listener can press Play in the station.
+
 ## Table sound effects
 
 The table uses 22 short edits of Kenney Casino Audio recordings. The [source ledger](../public/assets/poker-foley/table/SOURCE.md) identifies each recording and its CC0 license. The [interface sound audit](INTERFACE-SFX.md) covers the four lobby and interface cues.

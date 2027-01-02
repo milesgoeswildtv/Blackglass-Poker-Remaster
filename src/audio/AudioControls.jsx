@@ -53,7 +53,7 @@ export function StationDock() {
 
 function StationDockContent({ audio }) {
   const state = useStation(audio.station);
-  return <div className="stationDock" role="group" aria-label={STATION_NAME}>
+  return <div className="stationDock" data-fm-controls role="group" aria-label={STATION_NAME}>
     <button type="button" className="stationDockOpen" aria-label={`Open ${STATION_NAME}`} title={STATION_NAME}
       onClick={event => audio.open('station', event.currentTarget)}>
       <StationIcon/><span>{STATION_NAME}</span>{playing(state.status) && <i aria-hidden="true"/>}
@@ -99,7 +99,7 @@ export function StationPanel() {
     : state.status === 'error' || state.status === 'blocked' ? 'Playback unavailable'
     : 'Ready to play';
 
-  return <section className="stationPanel" aria-label={`${STATION_NAME} player`}>
+  return <section className="stationPanel" data-fm-controls aria-label={`${STATION_NAME} player`}>
     <div className="stationDisplay">
       <div className="stationArtwork">
         {artwork && artwork !== badArtwork ? <img src={artwork} alt="" onError={() => markBadArtwork(artwork)}/> : <StationIcon/>}
@@ -139,7 +139,7 @@ export function AudioSettings({ openStation }) {
   const { prefs, update, tableCue, station, interfaceFeedback } = usePokerAudio();
   const state = useStation(station);
 
-  return <div className="audioSettings">
+  return <div className="audioSettings" data-fm-controls>
     <fieldset><legend>Master Audio</legend>
       <div className="audioLevelRow">
         <Volume label="Master volume" value={prefs.masterVolume} onChange={masterVolume => update({ masterVolume })}/>
