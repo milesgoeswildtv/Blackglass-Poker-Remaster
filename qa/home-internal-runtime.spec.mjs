@@ -195,6 +195,10 @@ for (const [surface, open] of [
   test(`${surface} remains coherent at 390px compact width`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openHome(page);
+    const header = page.locator('.cinemaHeader');
+    await expect(header.getByRole('button', { name: 'Open CrashØut FM' })).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole('button', { name: 'Appearance' })).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole('button', { name: 'Open player profile' })).toBeInViewport({ ratio: 1 });
     await open(page);
     await shot(page, `internal-${surface}-mobile-390`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

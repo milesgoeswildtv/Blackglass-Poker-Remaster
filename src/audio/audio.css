@@ -142,8 +142,6 @@
   html[data-poker-skin] .pokerHomeHeader nav { gap: 5px; }
   .stationDock button { min-height: 34px; }
   .stationDockOpen span { white-space: nowrap; font-size: .72rem; }
-}
-@media (max-width: 360px) {
   .pokerHomeHeader .stationDock :is(.stationDockPlay, .stationDockMute) { display: none; }
 }
 
