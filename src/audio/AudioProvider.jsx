@@ -37,7 +37,7 @@ export function PokerAudioProvider({ children }) {
 
   useEffect(() => {
     apply(current.current);
-    void station.load();
+    const stopAutoplay = station.startAutoplay();
     effects.prepareInterface();
     const unlock = event => { if (event.isTrusted) effects.unlock(); };
     const wake = () => { if (document.visibilityState === 'visible') effects.resume(); };
@@ -84,6 +84,7 @@ export function PokerAudioProvider({ children }) {
         }
       } catch { /* The Mini App may be closing. */ }
       interfaceFeedback.reset();
+      stopAutoplay();
       station.destroy();
       effects.dispose();
     };

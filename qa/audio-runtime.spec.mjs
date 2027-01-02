@@ -199,6 +199,25 @@ test('station playback requires a gesture and uses one player for ordered media 
   expect(await page.evaluate(() => window.testAudio.webAudioMix)).toBe(1);
 });
 
+test('FM starts on a lobby gesture and respects pause across later interactions', async ({ page }) => {
+  await fixture(page, { catalog: true });
+  await page.goto('/');
+  await openStation(page);
+  const dialog = stationDialog(page);
+  await expect(dialog.getByText('Fixture signal A')).toBeVisible();
+  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(0);
+  await dialog.getByRole('button', { name: 'Close audio controls' }).click();
+  await page.locator('#cinema-home-title').click();
+  await openStation(page);
+  await expect(dialog.getByText('Now playing', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pause station' }).click();
+  await dialog.getByRole('button', { name: 'Close audio controls' }).click();
+  await page.locator('#cinema-home-title').click();
+  await openStation(page);
+  await expect(dialog.getByText('Paused', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(1);
+});
+
 test('audio settings persist independently through reload and interface skin changes', async ({ page }) => {
   await fixture(page, { catalog: true, initialMute: true });
   await page.goto('/');
@@ -220,7 +239,6 @@ test('audio settings persist independently through reload and interface skin cha
   const appearance = page.getByRole('dialog', { name: 'Appearance', exact: true });
   await appearance.getByRole('button', { name: /^Neon/ }).click();
   await appearance.getByRole('button', { name: 'Apply' }).click();
-  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(0);
   await page.reload();
   await openSettings(page);
   await expect(panel.getByRole('slider', { name: 'SFX volume' })).toHaveValue('38');
