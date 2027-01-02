@@ -1,10 +1,10 @@
 # PØker audio and CrashØut FM
 
-PØker ships an original effects library and a separate station player. The release starts with an empty station catalog. When the owner publishes programming, the player reads it from the configured catalog.
+PØker plays interface and table sound effects alongside the separate CrashØut FM player. The lobby cinematics are silent.
 
 ## Table sound effects
 
-The table uses 22 short edits of Kenney Casino Audio recordings. The [source ledger](../public/assets/poker-foley/table/SOURCE.md) identifies each recording and its CC0 license. The original synthesized navigation, confirm, and cancel samples still cover interface interactions. The older synthesized table files remain in the asset tree for reference.
+The table uses 22 short edits of Kenney Casino Audio recordings. The [source ledger](../public/assets/poker-foley/table/SOURCE.md) identifies each recording and its CC0 license. The [interface sound audit](INTERFACE-SFX.md) covers the four lobby and interface cues.
 
 Action POSTs and WebSocket state messages both feed the table connection. The connection rejects older revisions within the same physical table. `useTableMotion` reads accepted state after the table commits and plays a cue from the visible beat, such as a check label, chip landing, card reveal, or payout flight. Intermediate actions in a batched snapshot that never appear at a seat stay silent. Initial acquisition, reconnect and background catch-up establish the current state silently. When motion is reduced, the cues follow the immediate DOM update. A board that appears all at once gets one board cue, and simultaneous awards get one chip push with split texture if any pot was split.
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import manifest from './manifest.json';
 import { selectMedia, shuffleScenes, transitionPresets } from './sequence.js';
 
-const fallback = { id:'room-fallback', name:'The private room', category:'club', audio:'quiet',
+const fallback = { id:'room-fallback', name:'The private room', category:'club',
   position:{desktop:'center',mobile:'70% center'}, animation:'still', transition:'dissolve', duration:16000,
   image:'/assets/black-glass/environments/club-room.webp', video:'', layers:[] };
 const lastSceneKey = 'poker.cinema.last-scene';
