@@ -1,4 +1,5 @@
 import{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState}from'react';
+const TURN_ACTIONS=new Set(['fold','check','call','raise','allin']);
 export function useTableConnection(code,token,kind='table'){
  const[snapshot,setSnapshot]=useState(null),[error,setError]=useState(''),[realtime,setRealtime]=useState('connecting'),[expired,setExpired]=useState(false),[throwables,setThrowables]=useState([]),throwSeen=useRef(new Set()),base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;
  const connection=useMemo(()=>({latest:null, deliveries:0, needsSync:true, hasStream:false, suspended:false}),[base,token]);
@@ -26,8 +27,36 @@ export function useTableConnection(code,token,kind='table'){
   setSnapshot({state:next,snapshotKind:kind,connection});
  },[connection]);
  const acceptThrowable=useCallback(event=>{if(!event?.id||!event?.throwableId||!event?.senderId||!event?.targetId)return;const seen=throwSeen.current;if(seen.has(event.id))return;seen.add(event.id);while(seen.size>120)seen.delete(seen.values().next().value);setThrowables(current=>[...current,event].slice(-18))},[]);
- const load=useCallback(async()=>{if(connection.hasStream&&!connection.needsSync)return null;const deliveries=connection.deliveries;try{const r=await fetch(`${base}?token=${encodeURIComponent(token)}`,{cache:'no-store'}),j=await r.json();if(activeConnection.current!==connection)return null;if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return null}if(r.ok){if(deliveries===connection.deliveries)acceptState(j);setError('');return j}setError(j.error||'Table not found.')}catch{setError('Connection interrupted. Reconnecting…')}return null},[base,token,acceptState,connection]);
- const action=useCallback(async(type,amount=0,targetId,extra={})=>{try{const r=await fetch(`${base}/action`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,type,amount:Number(amount)||0,targetId,...extra})}),j=await r.json();if(activeConnection.current!==connection)return false;if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return false}if(!r.ok){setError(j.error||'Action failed.');return false}acceptState(j,'live');setError('');return true}catch{setError('Action could not reach the table. Try again.');return false}},[base,token,acceptState,connection]);
+ const load=useCallback(async(force=false)=>{
+  if(!force&&connection.hasStream&&!connection.needsSync)return null;
+  const deliveries=connection.deliveries;
+  try{
+   const r=await fetch(`${base}?token=${encodeURIComponent(token)}`,{cache:'no-store'}),j=await r.json();
+   if(activeConnection.current!==connection)return null;
+   if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return null}
+   if(r.ok){if(deliveries===connection.deliveries)acceptState(j);setError('');return j}
+   setError(j.error||'Table not found.');
+  }catch{if(activeConnection.current===connection)setError('Connection interrupted. Reconnecting…')}
+  return null;
+ },[base,token,acceptState,connection]);
+ const turnSerial=state?.turnSerial,turnTable=state?.code;
+ const action=useCallback(async(type,amount=0,targetId,extra={})=>{
+  const turn=TURN_ACTIONS.has(type)?{turnSerial,turnTable}:{};
+  try{
+   const r=await fetch(`${base}/action`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,type,amount:Number(amount)||0,targetId,...extra,...turn})}),j=await r.json();
+   if(activeConnection.current!==connection)return false;
+   if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return false}
+   if(!r.ok){
+    if(r.status===409&&j.code==='STALE_TURN')await load(true);
+    if(activeConnection.current===connection)setError(j.error||'Action failed.');
+    return false;
+   }
+   acceptState(j,'live');setError('');return true;
+  }catch{
+   if(activeConnection.current===connection)setError('Action could not reach the table. Try again.');
+   return false;
+  }
+ },[base,token,acceptState,connection,load,turnSerial,turnTable]);
  const throwThrowable=useCallback(async(targetId,throwableId)=>{try{const r=await fetch(`${base}/throwable`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,targetId,throwableId})}),j=await r.json().catch(()=>({}));if(r.status===410){setExpired(true);setRealtime('closed');setError(j.error||'This game has closed.');return false}if(!r.ok){setError(j.error||'Could not throw that.');return false}if(j.event)acceptThrowable(j.event);setError('');return true}catch{setError('Throwable could not reach the table. Try again.');return false}},[base,token,acceptThrowable]);
  useEffect(()=>{throwSeen.current=new Set();setThrowables([])},[base,token]);
  useEffect(()=>{let ws,retry,fallback,heartbeat,dead=false,attempt=0,lastPong=Date.now();

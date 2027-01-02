@@ -9,6 +9,7 @@ class MemoryStorage {
   async get(key) { return structuredClone(this.data.get(key)); }
   async put(key, value) { this.data.set(key, structuredClone(value)); }
   async setAlarm(at) { this.alarm = at; }
+  async getAlarm() { return this.alarm ?? null; }
   async deleteAlarm() { this.alarm = null; }
 }
 
@@ -63,6 +64,29 @@ function post(table, path, body) {
 const host = { code: 'ABC123', hostName: 'Host', accountId: 'host-account', coinIdentity: 'network:host', coinTier: 'd', coinQuote: 50, creationId: 'test-funded-creation' };
 const guest = index => ({ name: 'Player ' + index, accountId: 'guest-' + index, coinIdentity: 'network:guest-' + index, coinQuote: 50 });
 const action = (table, actor, type) => post(table, '/action', { token: actor.token, coinIdentity: actor.coinIdentity, type });
+
+test('frequent reads of a finished table preserve the next settlement retry', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const { make, storage } = harness(t);
+  const table = make();
+  const response = await post(table, '/funded-init', host);
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  table.data.street = 'finished';
+  await storage.setAlarm(now + 10 * 60_000);
+  await table.save();
+  assert.equal(await storage.getAlarm(), now + 1000);
+
+  const retryAt = now + 10_000;
+  await storage.setAlarm(retryAt);
+  for (let index = 0; index < 20; index++) {
+    now += 300;
+    const state = await table.fetch(new Request('https://table/state?token=' + token));
+    assert.equal(state.status, 200);
+    assert.equal(await storage.getAlarm(), retryAt);
+  }
+});
 
 test('paid admission checks the quote, player binding and funded roster', async t => {
   const { make, commands } = harness(t);
