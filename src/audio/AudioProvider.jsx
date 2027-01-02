@@ -124,7 +124,7 @@ export function PokerAudioProvider({ children }) {
 
   return <AudioContext.Provider value={audio}>
     {children}
-    <dialog className="pokerAudioDialog" ref={dialog} aria-labelledby="poker-audio-title"
+    <dialog className="pokerAudioDialog" data-fm-controls ref={dialog} aria-labelledby="poker-audio-title"
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
       {view && <div className="pokerAudioDialogBody">
