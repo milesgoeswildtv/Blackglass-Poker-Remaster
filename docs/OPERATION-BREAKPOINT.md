@@ -14,15 +14,35 @@ The staging workflow published both updated candidates. The staging Supabase Man
 
 The release owner moved the continuous 24-hour active-game soak to follow-up operations. The full soak remains unrun. The monitoring, reconciliation, alerting and uninterrupted runtime requirements still apply when it runs.
 
-Launch still requires a signed-in hosted account, wallet and entitlement check on the release pair, a verified Stripe Test Mode checkout, and a successful capacity run on isolated hosted infrastructure. The sections below retain the evidence and criteria from earlier runs.
+The hosted account, wallet and entitlement checks and Stripe Test Mode checkout passed on the staged release pair. A successful capacity run on isolated hosted infrastructure remains the launch gate. The sections below retain the evidence and criteria from earlier runs.
+
+### Hosted verification on the release pair
+
+FØLDED `dec4958` and NetwØrk `280bd94` were confirmed from matching release markers for staging run `53192652118`. GitHub's staging secret store returned HTTP 403 even after the GitHub CLI was authorized, so its automated Auth provisioning step still used the rejected token. The remaining staging verification used the paired Supabase Management session and dedicated Cloudflare staging credentials. No application deployment or payment took place in production. [Staging deployment run](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53192652118)
+
+| Gate | Result |
+| --- | --- |
+| Hosted OAuth and authoritative wallet | **Passed.** Four isolated accounts signed in through NetwØrk, completed consent and callback, matched their account identities, refreshed their sessions, and signed out and back in. An unlicensed account could not host. The funded match reserved and paid 200 CØIN. A subsequent cancellation refunded 50 CØIN. Both apps returned the authoritative wallet amounts. |
+| Stripe Test Mode and entitlement | **Passed.** The hosted Exchange cart opened Stripe Checkout for USD 500 cents. A sandbox payment returned to the Exchange and created one entitlement that FØLDED recognized. Staging also verified a declined card, canceled and expired Checkout, a rejected unsigned webhook, and a provider resend of the same signed event. A second sandbox payment showed pending until delivery resumed, granted one entitlement on delivery, and retained hosting access through logout and re-login. Neither payment changed the authoritative CØIN balance. |
+| Hosted capacity | **In progress.** Preflight passed with zero open escrow and zero reconciliation discrepancies. The first pilot opened 116 concurrent sockets and stopped on a tournament action HTTP 400. Both original tournaments were resumed and reconciled, including all 25,000 committed CØIN. The runner now checks the actor’s current table and turn before sending an action and avoids reading a table twice during a pass. Subsequent pilots passed at 116, 290, and 580 simultaneous sockets. Staging provisioning hit a network timeout after 581 sessions. The authoritative ledger contained exactly 581 opening allocations totaling 1,743,000 synthetic CØIN. The full runner resumed from that checkpoint with bounded provider retries. The 1,120-session peak remains in progress. |
+
+| Completed hosted pilot | Concurrent sockets | Completed hands | CØIN committed and reconciled | Funded registration p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 2 tournaments and 2 casual tables | 116 | 32 | 25,800 | 649 ms |
+| 5 tournaments and 5 casual tables | 290 | 86 | 77,000 | 604 ms |
+| 10 tournaments and 10 casual tables | 580 | 167 | 129,000 | 642 ms |
+
+The hosted giveaway test created a free tournament from a licensed desktop account, copied a token-free invitation, published an edited staging Feed post, and admitted an unlicensed mobile account through its join link. The signed-out route preserved the invite destination. The test then removed the post and canceled the tournament. Both account wallets were unchanged.
+
+The production migration dry run confirmed exactly the three reviewed FØLDED ledger migrations after allowing their out-of-order history. No migrations, Edge deployments or Stripe changes were applied in production. [Production dry run](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53217692677)
 
 ### Staging credential preparation
 
 A dedicated temporary Stripe sandbox now has an active USD 500-cent one-time Tournament License price `price_1UtBucDyIoPNr89TBZ6HFFpt` and snapshot destination `we_1UtBudDyIoPNr89Tj2OWsfEQ` pointing to the dedicated staging Supabase project. The earlier destination in the account's built-in Test Mode remains available. The temporary sandbox expires January 8, 2027. Replace its credentials with an ongoing sandbox credential before relying on checkout beyond that date.
 
-NetwØrk `280bd94` accepts the official temporary Stripe sandbox credential only in the dedicated staging project. All four checkout and webhook tests passed. Staging runs version 5 of `poker-host-checkout`, `poker-host-webhook`, and `poker-host-access`. Staging still reported checkout unavailable before the secrets were installed. The named GitHub and Supabase CLI sign-ins are pending. The staging workflow update and temporary credential values are prepared outside the production deployment path. No checkout or payment was completed in the temporary sandbox.
+NetwØrk `280bd94` accepts the official temporary Stripe sandbox credential only in the dedicated staging project. All four checkout and webhook unit tests passed. Staging runs version 5 of `poker-host-checkout`, `poker-host-webhook`, and `poker-host-access`. Both provider CLI sign-ins completed. Supabase staging accepted the credentials, and the existing production storefront continued to advertise the $5 offer. GitHub returned HTTP 403 for the staging secret store. Hosted verification ran against the staged services using separate staging credentials.
 
-### Current release preparation
+### Earlier release preparation
 
 - NetwØrk `6690cda` reconciles the giveaway candidate with `main` at `7ee64a5`. It passed the build, type checking, migration structure checks and both Feed invitation browser checks. The production migration inventory already includes DeØen catalogue migrations `20270101041036` and `20270101120000` and the complimentary host license `20270101191728`. The three older FØLDED tournament migrations remain pending there. [Integrated NetwØrk release candidate](https://github.com/milesgoeswildtv/crashout-network/tree/ops/folded-launch-integration)
 - FØLDED `dec4958` corrects the staging buy-license link so it opens the staging Exchange. Eight tournament browser checks passed, including the new routing check. The deployed staging build also opened the staged Exchange with a stubbed signed-in browser account. The preceding candidate passed 347 unit tests, the Worker packaging dry run, and the release check for 34 approved images. [FØLDED release candidate](https://github.com/milesgoeswildtv/Blackglass-Poker-Remaster/tree/ops/launch-giveaway-folded)
