@@ -1,5 +1,4 @@
 import { gameplayCues, interfaceCues, sampleCounts, samplePath, styles } from './sound-library.js';
-import { createAtmosphere } from './atmosphere.js';
 import { audioDefaults, masterLevel } from './preferences.js';
 
 const interfaceLevel = prefs => prefs.sfxMuted ? 0 : Math.min(1, prefs.gameVolume * prefs.interfaceVolume / audioDefaults.gameVolume);
@@ -17,7 +16,6 @@ export function createEffects({
   const variants = new Map();
   const recent = new Map();
   const voices = new Set();
-  const atmosphere = createAtmosphere(fetcher);
   let prefs = audioDefaults;
   let context, master, game, ui, room, roomLevel, disposed = false;
   let warmStarted = false;
@@ -112,30 +110,21 @@ export function createEffects({
     for (const cue of Object.keys(interfaceCues)) void load(cue, 1);
   }
 
-  function syncAtmosphere() { atmosphere.sync(context, master, prefs); }
-  function setAtmosphere(intensity) {
-    atmosphere.setIntensity(intensity);
-    syncAtmosphere();
-  }
-
   function resume() {
-    if (!context || disposed) return;
-    if (context.state === 'running') syncAtmosphere();
-    else Promise.resolve(context.resume()).then(syncAtmosphere).catch(() => {});
+    if (!context || disposed || context.state === 'running') return;
+    Promise.resolve(context.resume()).catch(() => {});
   }
 
   function unlock() {
     const sounds = !prefs.sfxMuted && (prefs.gameEnabled || prefs.interfaceVolume > 0);
-    const environment = atmosphere.active && (prefs.ambienceEnabled || prefs.loungeEnabled);
-    if (!masterLevel(prefs) || (!sounds && !environment) || !getContext()) return;
-    if (context.state === 'running') syncAtmosphere();
-    else {
-      const ready = Promise.resolve(context.resume()).then(syncAtmosphere).catch(() => {});
+    if (!masterLevel(prefs) || !sounds || !getContext()) return;
+    if (context.state !== 'running') {
+      const ready = Promise.resolve(context.resume()).catch(() => {});
       const activation = { ready, at: now() };
       activating = activation;
       ready.finally(() => { if (activating === activation) activating = null; });
     }
-    if (sounds) warm();
+    warm();
   }
 
   function update(next) {
@@ -146,7 +135,6 @@ export function createEffects({
     game.gain.setTargetAtTime(prefs.gameEnabled && !prefs.sfxMuted ? prefs.gameVolume : 0, at, .035);
     ui.gain.setTargetAtTime(interfaceLevel(prefs), at, .035);
     roomLevel.gain.setTargetAtTime(styles[prefs.style].room, at, .065);
-    syncAtmosphere();
   }
 
   function canPlay(bus) {
@@ -214,11 +202,10 @@ export function createEffects({
 
   function dispose() {
     disposed = true;
-    atmosphere.dispose();
     for (const voice of voices) voice.cut();
     buffers.clear();
     Promise.resolve(context?.close()).catch(() => {});
   }
 
-  return { getContext, prepareInterface, unlock, resume, update, play, setAtmosphere, dispose };
+  return { getContext, prepareInterface, unlock, resume, update, play, dispose };
 }

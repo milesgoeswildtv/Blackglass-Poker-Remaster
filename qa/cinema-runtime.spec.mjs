@@ -117,6 +117,14 @@ test('directory uses real fields, an invite keeps the auth route, and entry rele
 });
 
 test('quality and audio changes persist, and returning home never replays a route entry', async ({ page }) => {
+  const backgroundRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/cinematics/audio/')) backgroundRequests.push(request.url());
+  });
+  await page.addInitScript(() => {
+    if (localStorage.getItem('poker.audio.v1')) return;
+    localStorage.setItem('poker.audio.v1', JSON.stringify({ ambienceEnabled: true, loungeEnabled: true }));
+  });
   await useReview(page);
   await page.goto(`/#/table/${code}`);
   await expect(page.getByRole('button', { name: 'Take a Seat' })).toBeVisible();
@@ -127,17 +135,17 @@ test('quality and audio changes persist, and returning home never replays a rout
   await expect(hero(page)).toHaveAttribute('src', /-m\.webp$/);
   await page.getByRole('switch', { name: /Background motion/ }).uncheck();
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
-  await expect(page.getByRole('slider', { name: 'Room ambience volume' })).toBeVisible();
-  await expect(page.getByRole('slider', { name: 'Lounge music volume' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Club atmosphere' })).toHaveCount(0);
   await expect(page.getByRole('slider', { name: 'Card sounds' })).toBeVisible();
   await expect(page.getByRole('slider', { name: 'Chip sounds' })).toBeVisible();
-  await page.getByRole('checkbox', { name: 'Lounge music' }).check();
+  await page.getByRole('slider', { name: 'SFX volume', exact: true }).fill('44');
   await page.reload();
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('combobox', { name: 'Cinematic quality' })).toHaveValue('economy');
   await expect(page.getByRole('switch', { name: /Background motion/ })).not.toBeChecked();
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: 'Lounge music' })).toBeChecked();
+  await expect(page.getByRole('slider', { name: 'SFX volume', exact: true })).toHaveValue('44');
+  expect(backgroundRequests).toEqual([]);
 });
 
 for (const [label, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844], ['small-phone', 320, 640], ['landscape', 844, 390]]) {

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { animationPresets, parseInvite, selectMedia, shuffleScenes, transitionPresets } from '../src/cinema/sequence.js';
 import { defaultCinema, loadCinema, normalizeCinema } from '../src/cinema/preferences.js';
-import { audioDefaults, normalizeAudio } from '../src/audio/preferences.js';
-import { createAtmosphere } from '../src/audio/atmosphere.js';
+import { normalizeAudio } from '../src/audio/preferences.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../src/cinema/manifest.json', import.meta.url)));
 
@@ -63,40 +62,12 @@ test('a pasted invite resolves to a local route and drops URL parameters', () =>
 test('graphics and new audio levels remain compatible with existing preferences', () => {
   assert.deepEqual(loadCinema({ getItem: () => '{invalid' }), defaultCinema);
   assert.deepEqual(normalizeCinema({ quality: 'wrong', intro: false, motion: false }), { ...defaultCinema, intro: false, motion: false });
-  const audio = normalizeAudio({ gameVolume: .18, sfxMuted: true, loungeVolume: 1.2, cardsVolume: -.13 });
+  const audio = normalizeAudio({ gameVolume: .18, sfxMuted: true, cardsVolume: -.13,
+    ambienceEnabled: true, ambienceVolume: .8, loungeEnabled: true, loungeVolume: 1.2 });
   assert.equal(audio.gameVolume, .18);
   assert.equal(audio.sfxMuted, true);
-  assert.equal(audio.loungeEnabled, false);
-  assert.equal(audio.loungeVolume, 1);
   assert.equal(audio.cardsVolume, 0);
-});
-
-test('atmosphere waits for a running audio context and rapid suspension reuses its loop', async () => {
-  const calls = [];
-  const node = () => ({ connect() {}, disconnect() {} });
-  const context = {
-    state: 'suspended', currentTime: 2,
-    decodeAudioData: async () => 'decoded',
-    createBufferSource: () => ({ ...node(), start: () => calls.push('start'), stop: () => calls.push('stop') }),
-    createGain: () => ({ ...node(), gain: { setTargetAtTime() {} } })
-  };
-  const atmosphere = createAtmosphere(async source => {
-    calls.push(source);
-    return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
-  });
-  atmosphere.setIntensity(1);
-  atmosphere.sync(context, node(), audioDefaults);
-  assert.deepEqual(calls, []);
-  context.state = 'running';
-  atmosphere.sync(context, node(), audioDefaults);
-  atmosphere.sync(context, node(), audioDefaults);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, ['/cinematics/audio/room.mp3', 'start']);
-  atmosphere.setIntensity(0);
-  atmosphere.sync(context, node(), audioDefaults);
-  atmosphere.setIntensity(1);
-  atmosphere.sync(context, node(), audioDefaults);
-  assert.equal(calls.length, 2);
-  atmosphere.dispose();
-  assert.equal(calls[2], 'stop');
+  for (const retired of ['ambienceEnabled', 'ambienceVolume', 'loungeEnabled', 'loungeVolume']) {
+    assert.equal(Object.hasOwn(audio, retired), false);
+  }
 });

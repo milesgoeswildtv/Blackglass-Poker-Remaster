@@ -117,8 +117,8 @@ export function PokerAudioProvider({ children }) {
     trigger.current?.focus();
   }
 
-  const audio = useMemo(() => ({ prefs, update, station, open, interfaceFeedback, tableCue, setAtmosphere: effects.setAtmosphere }), [
-    prefs, update, station, open, interfaceFeedback, tableCue, effects
+  const audio = useMemo(() => ({ prefs, update, station, open, interfaceFeedback, tableCue }), [
+    prefs, update, station, open, interfaceFeedback, tableCue
   ]);
 
   return <AudioContext.Provider value={audio}>

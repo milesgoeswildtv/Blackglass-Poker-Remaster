@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import { usePokerAudio } from '../audio/audio-context.js';
 import { useCinema } from './useCinema.js';
 
 function Frame({ scene, outgoing, effects, visible, economy }) {
@@ -8,7 +7,10 @@ function Frame({ scene, outgoing, effects, visible, economy }) {
     const element = video.current;
     if (!element) return;
     if (!visible) element.pause();
-    else element.play().catch(() => {});
+    else {
+      element.muted = true;
+      element.play().catch(() => {});
+    }
     return () => element.pause();
   }, [visible, scene.video]);
 
@@ -28,16 +30,6 @@ function Frame({ scene, outgoing, effects, visible, economy }) {
 
 export default function CinemaStage({ preferences, tableMotion }) {
   const { active, outgoing, visible, economy, still } = useCinema(preferences, tableMotion);
-  const audio = usePokerAudio();
-  const setAtmosphere = audio?.setAtmosphere;
-  const intensity = active?.audio === 'room' ? 1 : active?.audio === 'silent' ? 0 : .68;
-
-  useEffect(() => {
-    if (!setAtmosphere) return;
-    setAtmosphere(visible ? intensity : 0);
-  }, [setAtmosphere, visible, intensity]);
-
-  useEffect(() => () => setAtmosphere?.(0), [setAtmosphere]);
 
   return <div className="cinemaStage" aria-hidden="true" data-scene={active?.id} data-transition={outgoing ? active.transition : undefined}
     data-still={still || !visible || undefined}>

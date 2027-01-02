@@ -39,21 +39,20 @@ The source asset directory on the production workspace is `/workspace/poker-blac
 - Motion presets are **still** for an unanimated composition, **drift** for slow lateral camera travel, **push** for a restrained scale change, and **light** for a subtle localized material treatment. A reflection layer adds an independent moving highlight where authored.
 - Transitions are **dissolve** (1.1 s), **dark-cut** (0.65 s), **light-wipe** (1 s), and **focus** (0.95 s). Navigation stays mounted in the same position. Web Animations moves the actual wordmark during the introduction. The player can skip it immediately or use Escape, and keyboard focus reveals navigation immediately.
 - `ClubDialog.jsx` uses native modal semantics, Escape and focus restoration. `ClubPanels.jsx` connects the settings, entry, and discovery flows. `CreateTable.jsx` posts the established payloads and disables duplicate submissions.
-- `src/audio/atmosphere.js` connects original room and optional lounge loops to the existing Web Audio master. Both require a browser-permitted gesture. Volume changes fade, and the loops release off the home route. Existing audio preferences migrate with their established defaults. Station playback and preferences are independent.
+- The cinematics play silently. The lobby uses interface sound effects and CrashØut FM for audio, with independent mixer controls.
 
 ## Registering another composition
 
 1. Save a wide photographic still or a short seamless loop with its scene category under `public/cinematics/`. Use a descriptive kebab-case name. Place meaningful subjects away from the desktop navigation on the left, and choose a crop that keeps the main subject inside the right-center area on a narrow phone.
 2. Aim for a **1920 × 1080** or **2560 × 1440** production master. Use WebP at up to **1440 px** wide for detail, and a **640 px** wide `-m.webp` derivative. Current render masters are 1120 px wide, and generated contact-sheet tiles preserve their native resolution. Aim for **100 KiB** detail and **35 KiB** compact for future stills. Preserve transparency when adding an overlay.
 3. For a moving source, keep the main loop at 12–20 seconds with no audio or flashing elements. Produce an MP4 H.264 export at 1080p for broad mobile compatibility, and a still poster in WebP. Choose video only where its motion cannot be achieved with a lightweight still.
-4. Add a unique `id`, `name`, `category`, `type`, `source`, and `economy` (image) or `poster` (video), both positions, presets, `duration` in milliseconds, `weight`, and `enabled`. Set `audio` to `room`, `quiet`, or `silent`. A `tier` of `detail` leaves an entry out of data saver. The optional `layers` array accepts the built-in `reflection` or image layers with `source`, `placement`, `position`, `opacity`, and optional `tier`. Use foreground transparency or a transparent main image if a background layer needs to show through.
+4. Add a unique `id`, `name`, `category`, `type`, `source`, and `economy` (image) or `poster` (video), both positions, presets, `duration` in milliseconds, `weight`, and `enabled`. A `tier` of `detail` leaves an entry out of data saver. The optional `layers` array accepts the built-in `reflection` or image layers with `source`, `placement`, `position`, `opacity`, and optional `tier`. Use foreground transparency or a transparent main image if a background layer needs to show through.
 5. Run the manifest test and review the scene on wide desktop and narrow portrait. Keep captions or legal game information in HTML, and avoid baking any controls, balances, player cards, or live data into the artwork.
 
 ```sh
 node scripts/cinematics/textures.mjs /tmp/poker-cinema-textures
 blender -b -t 5 -P scripts/cinematics/render.py -- --out /path/to/masters/render --textures /tmp/poker-cinema-textures --size 1120 --samples 24
 python scripts/cinematics/prepare.py /path/to/masters
-python scripts/cinematics/ambience.py
 npm run build
 npm run preview:review
 ```
