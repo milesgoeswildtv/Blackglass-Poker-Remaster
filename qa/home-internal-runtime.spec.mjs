@@ -120,15 +120,18 @@ test('hosted room uses the existing seat action without claiming an invite', asy
   expect(observed.some(request=>request.path.includes('/api/access/'))).toBe(false);
 });
 
-test('licensed tournament hosting retains the original presets and custom configuration', async ({ page }) => {
+test('licensed hosting reviews a custom free tournament and retains advanced settings', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 820 });
   const observed = await openHome(page);
   await page.getByRole('button', { name: 'Tournaments' }).click();
   const dialog = page.getByRole('dialog', { name: 'Tournament lobby.' });
   await dialog.getByRole('button', { name: 'Host tournament' }).click();
-  await expect(dialog.getByRole('button', { name: /^2,500$/ })).toBeVisible();
+  const stack = dialog.getByRole('slider', { name: 'Starting stack', exact: true });
+  await expect(stack).toHaveValue('2500');
   await expect(dialog.getByRole('button', { name: /^10m$/ })).toBeVisible();
-  await dialog.getByLabel('Custom stack').fill('7777');
+  await dialog.getByLabel('Exact starting stack').fill('7777');
+  await expect(stack).toHaveValue('7777');
+  await dialog.getByLabel('Maximum participants').fill('18');
   await dialog.getByLabel('Custom minutes').fill('12');
   await dialog.getByRole('checkbox', { name: /List this tournament/ }).uncheck();
   await dialog.getByRole('checkbox', { name: 'Big blind ante' }).check();
@@ -137,8 +140,14 @@ test('licensed tournament hosting retains the original presets and custom config
   await expect(dialog.getByLabel('Every (minutes)')).toHaveCount(0);
   await breaks.check();
   await expect(dialog.getByLabel('Every (minutes)')).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Review tournament' })).toContainText('7,777 starting chips · 156/389 blinds · 12 min levels · 18 seats');
+  await expect(dialog.getByRole('region', { name: 'Prize distribution' })).toHaveCount(0);
   await dialog.getByRole('button', { name: /Open tournament registration/i }).click();
-  await expect.poll(() => observed.some(x => x.path === '/api/tournaments' && x.method === 'POST' && x.body.includes('"startingChips":7777') && x.body.includes('"blindMinutes":12') && x.body.includes('"bigBlindAnte":true'))).toBeTruthy();
+  await expect.poll(() => {
+    const request = observed.find(x => x.path === '/api/tournaments' && x.method === 'POST');
+    return request && JSON.parse(request.body);
+  }).toMatchObject({ mode: 'free', startingChips: 7777, maxPlayers: 18, blindMinutes: 12,
+    listed: false, bigBlindAnte: true, breaksEnabled: true });
 
   await shot(page, 'internal-create-desktop');
 });
