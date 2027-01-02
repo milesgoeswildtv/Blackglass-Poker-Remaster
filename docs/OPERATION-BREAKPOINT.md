@@ -8,13 +8,13 @@ Seven FØLDED browser checks and two NetwØrk browser checks passed. They covere
 
 The complimentary license migration was tested in Supabase staging. A rollback-only check verified that the existing entitlement check recognizes a zero-cost complimentary record, rejects duplicate licenses, and rejects complimentary records with Stripe transaction identifiers. Production received only this migration and the requested launch giveaway host entitlement. The account matched the exact NetwØrk username and player code. The existing entitlement check returned active and a separate query verified one zero-cost license with an audit reason and empty Stripe fields. The grant transaction confirmed the CØIN balance was unchanged. Both projects record the migration under the repository version `20270101191728`. No application release accompanied the grant.
 
-The staging workflow published both updated candidates. The staging Supabase Management API token again returned HTTP 401 during Auth provisioning. Stripe staging checkout continues to report unavailable, the connected Stripe account exposes Live mode only, and the hosted load and uninterrupted 24-hour soak have not started. The durable runner now pins the giveaway pair. Production merge and deployment remain on hold. NetwØrk’s live `main` advanced to `7ee64a5` since the earlier plan, so reconcile upstream before certifying the production release pair. [Durable runner setup](https://github.com/milesgoeswildtv/crashout-network/blob/ops/folded-clearance-runner/scripts/clearance/README.md)
+This earlier staging deployment stopped during Auth provisioning with a Supabase Management API HTTP 401. The current release evidence and production hold are tracked below. [Durable runner setup](https://github.com/milesgoeswildtv/crashout-network/blob/ops/folded-clearance-runner/scripts/clearance/README.md)
 
 ## Current launch criteria
 
 The release owner moved the continuous 24-hour active-game soak to follow-up operations. The full soak remains unrun. The monitoring, reconciliation, alerting and uninterrupted runtime requirements still apply when it runs.
 
-The hosted account, wallet and entitlement checks and Stripe Test Mode checkout passed on the staged release pair. A successful capacity run on isolated hosted infrastructure remains the launch gate. The sections below retain the evidence and criteria from earlier runs.
+The hosted account, wallet and entitlement checks and Stripe Test Mode checkout passed on the staged `dec4958` and `280bd94` pair. Production clearance remains on hold because the hosted peak-capacity run failed. Both production branches advanced independently. The combined candidates preserve those changes and require hosted verification before promotion. The sections below retain the evidence and criteria from earlier runs.
 
 ### Hosted verification on the release pair
 
@@ -24,7 +24,7 @@ FØLDED `dec4958` and NetwØrk `280bd94` were confirmed from matching release ma
 | --- | --- |
 | Hosted OAuth and authoritative wallet | **Passed.** Four isolated accounts signed in through NetwØrk, completed consent and callback, matched their account identities, refreshed their sessions, and signed out and back in. An unlicensed account could not host. The funded match reserved and paid 200 CØIN. A subsequent cancellation refunded 50 CØIN. Both apps returned the authoritative wallet amounts. |
 | Stripe Test Mode and entitlement | **Passed.** The hosted Exchange cart opened Stripe Checkout for USD 500 cents. A sandbox payment returned to the Exchange and created one entitlement that FØLDED recognized. Staging also verified a declined card, canceled and expired Checkout, a rejected unsigned webhook, and a provider resend of the same signed event. A second sandbox payment showed pending until delivery resumed, granted one entitlement on delivery, and retained hosting access through logout and re-login. Neither payment changed the authoritative CØIN balance. |
-| Hosted capacity | **In progress.** Preflight passed with zero open escrow and zero reconciliation discrepancies. The first pilot opened 116 concurrent sockets and stopped on a tournament action HTTP 400. Both original tournaments were resumed and reconciled, including all 25,000 committed CØIN. The runner now checks the actor’s current table and turn before sending an action and avoids reading a table twice during a pass. Subsequent pilots passed at 116, 290, and 580 simultaneous sockets. Staging provisioning hit a network timeout after 581 sessions. The authoritative ledger contained exactly 581 opening allocations totaling 1,743,000 synthetic CØIN. The full runner resumed from that checkpoint with bounded provider retries. The 1,120-session peak remains in progress. |
+| Hosted capacity | **Peak failed.** Two sets of hosted waves completed at 116, 290, and 580 simultaneous WebSockets. Both peak attempts started 20 tournaments and 15 funded casual tables. The first stopped during socket setup and all its games were recovered and settled. The retest stopped after 734 sockets were simultaneously open. Cloudflare attributed the HTTP 500 to its Durable Objects free-tier request quota. The required 1,120 simultaneous WebSockets with completed gameplay and clean reconciliation remain unverified. |
 
 | Completed hosted pilot | Concurrent sockets | Completed hands | CØIN committed and reconciled | Funded registration p95 |
 | --- | ---: | ---: | ---: | ---: |
@@ -32,9 +32,31 @@ FØLDED `dec4958` and NetwØrk `280bd94` were confirmed from matching release ma
 | 5 tournaments and 5 casual tables | 290 | 86 | 77,000 | 604 ms |
 | 10 tournaments and 10 casual tables | 580 | 167 | 129,000 | 642 ms |
 
+### Hosted capacity ramp and interruption recovery
+
+All 1,120 staged OAuth fixtures were provisioned after a recoverable setup timeout. Exactly 3,360,000 synthetic CØIN was allocated to those accounts. An early 116-socket pilot stopped on a tournament action HTTP 400 and recovered all 25,000 CØIN committed by its two original tournaments. The runner checks the actor’s current table and turn before sending an action.
+
+| Completed hosted ramp | Simultaneous sockets | Hands | Actions | CØIN committed and paid | Funded registration p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 tournaments and 2 funded casual tables | 116 | 35 | 158 | 25,800 | 538 ms |
+| 5 tournaments and 5 funded casual tables | 290 | 79 | 374 | 77,000 | 590 ms |
+| 10 tournaments and 10 funded casual tables | 580 | 159 | 751 | 129,000 | 560 ms |
+
+- The first 20-tournament peak attempt stopped on WebSocket setup at 00:56 UTC on January 2, 2027. The runner did not capture an exact failing connection count or an attributable server error. It recovered the original 35 rooms through their existing account-linked seats. Recovery recorded 666 completed hands, 1,808 actions and 256,000 CØIN committed and paid. It compared each wallet to expected standings and cash-outs. That recovery did not exercise concurrent sockets.
+- The repeat attempt reached 734 sockets and then received HTTP 500 at 01:01:47 UTC. Cloudflare logged `Exceeded allowed volume of requests in Durable Objects free tier` from the staging Worker’s account lookup. Cloudflare Analytics recorded 131,844 Durable Object requests across the account in the January 2 sample. That metric includes account activity beyond this workload. The staging and production Workers have separate object namespaces and share the Cloudflare account quota. No matching quota exception was returned for the production Worker in the inspected interval. [Durable Objects limits and pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+- At 15:35 UTC, the staged ledger reported 250,000 CØIN held for ten started funded tournaments. A separate database check accounted for 6,000 CØIN held by 15 started funded casual tables. The tournament reconciliation reported zero unexplained differences, invalid entries, overdue lobbies or negative wallets. These commitments belong to the second interrupted run and remain pending recovery. They have not been reported as paid, refunded or reconciled to zero escrow.
+- The interruption checkpoint preserves the existing room codes and opening wallet balances. Recover the test players through staged Auth and the existing server recovery endpoints. Reconcile that wave before admitting a new wave. Keep the next peak test on infrastructure with sufficient Durable Objects headroom isolated from live traffic. The connected Cloudflare tool cannot start a paid subscription. Workers Paid starts at USD $5 per account per month, plus applicable usage. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+
+**Highest completed hosted capacity:** 580 simultaneous WebSockets, 10 tournaments, and 10 funded casual tables. The 734-socket observation is a failed test level. The previous local 1,120-socket result remains separate evidence. The 24-hour active-game soak remains deferred and unrun.
+
 The hosted giveaway test created a free tournament from a licensed desktop account, copied a token-free invitation, published an edited staging Feed post, and admitted an unlicensed mobile account through its join link. The signed-out route preserved the invite destination. The test then removed the post and canceled the tournament. Both account wallets were unchanged.
 
-The production migration dry run confirmed exactly the three reviewed FØLDED ledger migrations after allowing their out-of-order history. No migrations, Edge deployments or Stripe changes were applied in production. [Production dry run](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53217692677)
+### Refreshed release candidates
+
+- FØLDED `31d63ab` includes the approved interface updates and FM fixes through `b45f30d`. Its runtime at `4abc3bf` passed the build, Worker dry run, 34-asset release check, all 350 unit tests and 54 focused browser tests, with one browser test skipped. CI found an older browser assertion that still expected a removed stack preset. The test now verifies the approved stack slider, exact entry, blind review and preserved advanced settings. All 17 home-interface checks passed on rerun. [FØLDED draft release](https://github.com/milesgoeswildtv/Blackglass-Poker-Remaster/pull/77)
+- NetwØrk `070292e` retains FM and WELCØME onboarding from `69fe555`. The build, migration structure check and three Feed and FM browser tests passed, with one browser test skipped. The database-backed onboarding browser check needs the Supabase services started by CI. [NetwØrk draft release](https://github.com/milesgoeswildtv/crashout-network/pull/75)
+- The renewed production migration preview listed only the three reviewed FØLDED ledger migrations. The refreshed NetwØrk candidate contains the already applied WELCØME migration. This certification run has made no production migration, Edge, Stripe or app deployment changes. [Refreshed production dry run](https://github.com/milesgoeswildtv/crashout-network/actions/runs/53319496244)
+- Staging still serves the earlier pair so the interrupted games can be recovered through the same release. After recovery, verify the WELCØME schema in the isolated staging database and apply its reviewed migration if absent. Recheck the account and entitlement flows on the refreshed pair and run the complete peak with adequate isolated Cloudflare capacity. [Production deployment and rollback plan](BREAKPOINT-RELEASE-RUNBOOK.md)
 
 ### Staging credential preparation
 
