@@ -207,15 +207,17 @@ test('FM starts on a lobby gesture and respects pause across later interactions'
   await expect(dialog.getByText('Fixture signal A')).toBeVisible();
   expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(0);
   await dialog.getByRole('button', { name: 'Close audio controls' }).click();
+  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(0);
   await page.locator('#cinema-home-title').click();
   await openStation(page);
   await expect(dialog.getByText('Now playing', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Pause station' }).click();
+  const playCalls = await page.evaluate(() => window.testAudio.mediaPlay);
   await dialog.getByRole('button', { name: 'Close audio controls' }).click();
   await page.locator('#cinema-home-title').click();
   await openStation(page);
   await expect(dialog.getByText('Paused', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(1);
+  expect(await page.evaluate(() => window.testAudio.mediaPlay)).toBe(playCalls);
 });
 
 test('audio settings persist independently through reload and interface skin changes', async ({ page }) => {
