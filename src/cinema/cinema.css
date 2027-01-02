@@ -332,7 +332,8 @@ html[data-poker-skin] .clubEntry .pokerEntryCard h1 { font-family: var(--club-ed
 }
 @media (max-width: 430px) {
   html[data-poker-skin] .cinemaHome .cinemaHeader { flex-wrap: wrap; gap: 6px !important; padding-bottom: 6px !important; }
-  .cinemaHeader nav { max-width: 100%; margin-inline-start: auto; }
+  .cinemaHeader nav { max-width: 100%; margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .cinemaHeader .homeIdentityTicket { flex: 0 0 auto; }
 }
 @media (max-height: 760px) and (max-width: 800px) {
   .cinemaWelcome { padding-top: clamp(29px, 9svh, 82px); padding-bottom: 10px; }
