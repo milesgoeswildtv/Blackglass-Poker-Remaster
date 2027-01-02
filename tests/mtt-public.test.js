@@ -26,6 +26,24 @@ test('public join returns a stable tournament token and session resolves its cur
 
 test('non-host cannot start the public tournament',async()=>{const env=environment(),created=await asJson(await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Host',blindStructure:[[10,20],[20,40]]})}),env)),code=created.body.code,joined=await asJson(await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${code}/join`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Guest'})}),env)),start=await asJson(await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${code}/start`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:joined.body.token})}),env));assert.equal(start.status,403);assert.match(start.body.error,/host only/i)});
 
+test('a linked tournament session belongs to the signed-in account',async()=>{
+ const env=environment(),owner='network:owner',other='network:other',origin='https://fulltilt.test/api/tournaments';
+ const created=await asJson(await handleTournamentApi(new Request(origin,{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({hostName:'Host',accountId:owner,blindStructure:[[10,20],[20,40]]})
+ }),env,owner));
+ assert.equal(created.status,201);
+ const {code,token}=created.body;
+ const session=()=>new Request(`${origin}/${code}/session?token=${token}&accountId=${owner}`);
+ assert.equal((await handleTournamentApi(session(),env,owner)).status,200);
+ assert.equal((await handleTournamentApi(session(),env,other)).status,403);
+ const switched=await handleTournamentApi(new Request(`${origin}/${code}/start`,{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})
+ }),env,other);
+ assert.equal(switched.status,403);
+ assert.equal(env.objects.get(code).coordinator.data.status,'lobby');
+});
+
 test('table proxy refuses to strand a player before child tables are provisioned',async()=>{const env=environment(),created=await asJson(await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Host',blindStructure:[[10,20],[20,40]]})}),env)),r=await handleTournamentApi(new Request(`https://fulltilt.test/api/tournaments/${created.body.code}/table?token=${created.body.token}`),env),j=await r.json();assert.equal(r.status,409);assert.match(j.error,/still in the lobby/i)});
 
 test('authenticated table proxy overwrites a forged action token before reaching the child table',async()=>{const x=runningProxyEnvironment(),r=await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments/ABC123/table/action?token=real-token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:'forged-token',type:'fold'})}),x.env);assert.equal(r.status,200);const forwarded=x.request(),body=await forwarded.json();assert.equal(new URL(forwarded.url).pathname,'/action');assert.equal(body.token,'real-token');assert.equal(body.type,'fold')});
@@ -39,10 +57,10 @@ test('public tournament BBA toggle enriches every blind level and exposes the ru
  const env=environment(),r=await handleTournamentApi(new Request('https://fulltilt.test/api/tournaments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({hostName:'Ante Host',startingChips:2500,blindMinutes:10,blindStructure:[[10,20],[20,40]],bigBlindAnte:true})}),env),j=await r.json();
  assert.equal(r.status,201);
  assert.equal(j.anteMode,'big-blind');
- assert.equal(j.clock.ante,20);
+ assert.equal(j.clock.ante,125);
  const stored=env.objects.get(j.code).coordinator.data;
  assert.equal(stored.anteMode,'big-blind');
- assert.deepEqual(stored.clock.blindStructure,[[10,20,20],[20,40,40]]);
+ assert.deepEqual(stored.clock.blindStructure,[[50,125,125],[100,250,250]]);
 });
 
 test('public tournament keeps ante disabled when the host leaves BBA off',async()=>{
@@ -50,5 +68,5 @@ test('public tournament keeps ante disabled when the host leaves BBA off',async(
  assert.equal(r.status,201);
  assert.equal(j.anteMode,'none');
  assert.equal(j.clock.ante,0);
- assert.deepEqual(env.objects.get(j.code).coordinator.data.clock.blindStructure,[[10,20,0],[20,40,0]]);
+ assert.deepEqual(env.objects.get(j.code).coordinator.data.clock.blindStructure,[[50,125,0],[100,250,0]]);
 });

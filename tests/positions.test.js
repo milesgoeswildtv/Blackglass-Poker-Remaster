@@ -1,4 +1,4 @@
-import test from'node:test';import assert from'node:assert/strict';import{headsUpPositions,ringPositions,handPositions,nextHandSeatPositions,nextBigBlindPlayerId,worstBalanceSeat}from'../worker/positions.js';
+import test from'node:test';import assert from'node:assert/strict';import{headsUpPositions,ringPositions,handPositions,nextHandSeatPositions,nextBigBlindPlayerId,worstBalanceSeat,resolveBalanceSeat}from'../worker/positions.js';
 
 function nextFactory(active){return i=>{const pos=active.indexOf(i);return active[(pos+1)%active.length]}}
 
@@ -32,3 +32,17 @@ test('next tournament positions preserve button continuity when the prior dealer
 test('balancing player takes an immediate big blind seat when one is open',()=>{const players=[{id:'a',seat:1,chips:100},{id:'b',seat:3,chips:100},{id:'c',seat:5,chips:100},{id:'d',seat:7,chips:100}],seat=worstBalanceSeat({players,incomingPlayerId:'x',dealerPlayerId:'a',dealerSeat:1,capacity:8});assert.equal(seat,6);const pos=nextHandSeatPositions({players:[...players,{id:'x',seat,chips:100}],dealerPlayerId:'a',dealerSeat:1});assert.equal(pos.bigBlindPlayerId,'x');assert.notEqual(pos.smallBlindPlayerId,'x')});
 
 test('balancing seat never assigns the incoming player to the small blind',()=>{const players=[{id:'a',seat:1,chips:100},{id:'b',seat:3,chips:100},{id:'c',seat:5,chips:100},{id:'d',seat:6,chips:100},{id:'e',seat:7,chips:100},{id:'f',seat:8,chips:100}],seat=worstBalanceSeat({players,incomingPlayerId:'x',dealerPlayerId:'a',dealerSeat:1,capacity:8}),pos=nextHandSeatPositions({players:[...players,{id:'x',seat,chips:100}],dealerPlayerId:'a',dealerSeat:1});assert.notEqual(pos.smallBlindPlayerId,'x');assert.ok([2,4].includes(seat))});
+
+test('a blocked balance adjusts the button and gives the incoming player the big blind',()=>{
+ const incomingPlayerId='x';
+ for(const players of [[{id:'a',seat:3,chips:100}],[{id:'a',seat:3,chips:100},{id:'b',seat:4,chips:100}]]){
+  const rule={players,incomingPlayerId,dealerPlayerId:'a',dealerSeat:3,capacity:8};
+  assert.equal(worstBalanceSeat(rule),null);
+  const result=resolveBalanceSeat(rule);
+  assert.deepEqual(result,resolveBalanceSeat(rule));
+  assert.ok(!players.some(player=>player.seat===result.seat));
+  const pos=nextHandSeatPositions({players:[...players,{id:incomingPlayerId,seat:result.seat,chips:100}],dealerPlayerId:result.previousDealerId});
+  assert.equal(pos.bigBlindPlayerId,incomingPlayerId);
+  assert.notEqual(pos.smallBlindPlayerId,incomingPlayerId);
+ }
+});

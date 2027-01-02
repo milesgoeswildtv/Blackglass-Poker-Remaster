@@ -21,9 +21,12 @@ import{enqueueAccountNotification}from'./account-notifications.js';
 import{TIME_BANK_INITIAL_MS,TIME_BANK_CHUNK_MS,normalizeTimeBankMs,spendTimeBank}from'./time-bank.js';
 import{createHandReplay,appendReplayStep,cloneHandReplay,rabbitRunout}from'./hand-replay.js';
 import{armPostgame as armPostgameWindow,postgameExpired,postgameFields}from'./postgame.js';
+import{holdChildRecovery,releaseChildRecovery}from'./tournament-recovery.js';
+import{tournamentStub}from'./mtt-table-link.js';
 import{createThrowableEvent}from'./throwables.js';
 const CHAT_LIMIT=100,SPECTATOR_LIMIT=100,ACTION_LOG_LIMIT=80,CODE_RETRIES=8,MTT_BALANCE_POLL_MS=1000,MTT_SYNC_RETRY_BASE_MS=2000,MTT_SYNC_RETRY_MAX_MS=30000,TURN_REMINDER_AFTER_MS=18000,TURN_REMINDER_MIN_BUFFER_MS=5000,MTT_CONTROL_TYPES=new Set(['start','pause','resume','kick','end','addbot']);
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}})}
+const NETWORK_RETRY_MS=10_000;
 function token(n=20){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<n;i++)s+=a[secureInt(a.length)];return s}
 function cleanName(v){return String(v||'').trim().replace(/\s+/g,' ').slice(0,24)}
 function cleanMessage(v){return String(v||'').trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,280)}
@@ -70,7 +73,10 @@ async save(){
  if(this.data)this.data.tableRevision=(this.data.tableRevision||0)+1;
  await super.save();
  const d=this.data;
- if(d?.street==='finished'&&this.networkMatchPending())await this.state.storage.setAlarm(Date.now()+1000);
+ if(d?.street==='finished'&&this.networkMatchPending()){
+  const now=Date.now(),scheduled=await this.state.storage.getAlarm?.();
+  if(scheduled==null||scheduled>now+NETWORK_RETRY_MS)await this.state.storage.setAlarm(now+1000);
+ }
  if(this.data?.accountStatsDirty){this.capturePlayerReturn();if(await this.syncAccountStats()){this.data.accountStatsDirty=false;await super.save()}}}
 capturePlayerReturn(){
  const d=this.data,at=Number(d?.lastResult?.finishedAt);
@@ -104,7 +110,7 @@ async finishCoinTable(){
     d.networkMatchReported=true;
     await super.save();
    }catch{
-    await this.state.storage.setAlarm(Date.now()+10000);
+    await this.state.storage.setAlarm(Date.now()+NETWORK_RETRY_MS);
     return false;
    }
   }
@@ -133,7 +139,7 @@ async finishCoinTable(){
    await super.save();
   }
   // Use the same command and placement order after a timeout or a Worker restart.
-  await this.state.storage.setAlarm(Date.now()+10000);
+  await this.state.storage.setAlarm(Date.now()+NETWORK_RETRY_MS);
   return false;
  }
 }
@@ -176,10 +182,17 @@ async provisionMTT(body){
  this.data.tournamentCode=tournamentCode;this.data.tournamentTableNumber=tableNumber;this.data.tournamentClock=snapshot.clock||null;this.data.mttBoundaryReportedSequence=0;this.data.mttSyncFailureCount=0;applyTournamentBlinds(this.data,snapshot);reconcileTournamentRoster(this.data,snapshot);this.data.started=false;this.data.paused=false;this.data.pausedAt=null;this.data.street='waiting';this.data.turnDeadline=null;this.data.phaseDeadline=null;this.data.board=[];this.data.burned=[];this.data.pot=0;this.data.message='Tournament table ready.';this.state.storage.deleteAlarm();await this.save();this.broadcast();return{ok:true,tableNumber,tableKey:snapshot.tableKey,playerCount:this.data.players.length}
 }
 async finishMTTBoundary(){
+ if(this.mttBoundaryInFlight)return this.mttBoundaryInFlight;
+ const work=this.applyMTTBoundary();
+ this.mttBoundaryInFlight=work;
+ try{return await work}finally{this.mttBoundaryInFlight=null}
+}
+async applyMTTBoundary(){
  const d=this.data;if(!d||!this.isMTT()||!showdownExpired(d))return false;d.phaseDeadline=null;
  try{
   const boundarySequence=Math.max(0,Math.trunc(Number(d.handNumber)||0)),alreadyReported=boundarySequence>0&&Number(d.mttBoundaryReportedSequence)===boundarySequence;
   let snapshot=alreadyReported?await this.syncMTT():await this.reportMTT();if(!alreadyReported)d.mttBoundaryReportedSequence=boundarySequence;
+  if(snapshot.status==='recovering'||snapshot.status==='cancelling')throw Object.assign(Error('Tournament recovery is in progress.'),{status:409});
   applyTournamentBlinds(d,snapshot);let reconciled=reconcileTournamentRoster(d,snapshot);
   if(reconciled.acceptedMoves.length){snapshot=await this.acknowledgeMTTMoves(reconciled.acceptedMoves);applyTournamentBlinds(d,snapshot);reconciled=reconcileTournamentRoster(d,snapshot)}
   d.tournamentClock=snapshot.clock||d.tournamentClock;d.mttSyncFailureCount=0;
@@ -188,8 +201,69 @@ async finishMTTBoundary(){
   if(['paused','break-pending','break'].includes(snapshot.status)){d.paused=true;d.pausedAt=Date.now();d.street='showdown';d.tournamentBreak=snapshot.scheduledBreak||null;d.tournamentBreakSchedule=snapshot.breakSchedule||null;d.tournamentStatus=snapshot.status;d.message=snapshot.status==='break'?'Tournament break.':snapshot.status==='break-pending'?'Break pending • waiting for current hands to finish.':'Tournament paused.';await this.save();this.broadcast();return true}
   if(Number(snapshot.fieldRemaining)>1&&this.active().length<2){d.started=true;d.paused=false;d.street='showdown';d.message='Waiting for tournament table balance.';d.phaseDeadline=Date.now()+MTT_BALANCE_POLL_MS;this.state.storage.setAlarm(d.phaseDeadline);await this.save();this.broadcast();return false}
   d.started=true;d.paused=false;d.mttBoundaryReportedSequence=0;this.newHand();await this.save();this.broadcast();return true;
- }catch(e){d.mttSyncFailureCount=Math.min(20,Math.max(0,Math.trunc(Number(d.mttSyncFailureCount)||0))+1);d.street='showdown';d.message=`Tournament sync delayed: ${e.message}`;d.phaseDeadline=Date.now()+mttSyncRetryDelay(d.mttSyncFailureCount);this.state.storage.setAlarm(d.phaseDeadline);await this.save();this.broadcast();return false}
+ }catch(e){d.mttSyncFailureCount=Math.min(20,Math.max(0,Math.trunc(Number(d.mttSyncFailureCount)||0))+1);d.street='showdown';d.message='Tournament state synchronization is pending.';d.phaseDeadline=Date.now()+mttSyncRetryDelay(d.mttSyncFailureCount);this.state.storage.setAlarm(d.phaseDeadline);await this.save();if(d.mttSyncFailureCount===2)this.state.waitUntil?.(this.reportMTTRecovery());this.broadcast();return false}
 }
+ async reportMTTRecovery(){
+  try{
+   const d=this.data,stub=tournamentStub(this.env,d.tournamentCode);
+   await stub.fetch(new Request('https://tournament/incident',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({table:d.tournamentTableNumber})}));
+  }catch{/* The table and the coordinator watchdog can retry after connectivity returns. */}
+ }
+ async checkMTTAlarmLease(){
+  const d=this.data;
+  try{
+   const stub=tournamentStub(this.env,d.tournamentCode);
+   const response=await stub.fetch(new Request('https://tournament/lease',{signal:AbortSignal.timeout(2500)}));
+   if(response.ok){
+    if(d.mttRecovery?.held&&d.mttRecovery.id==='lease'){await this.reportMTTRecovery();return false}
+    return true;
+   }
+   const data=await response.json().catch(()=>null);
+   if(data?.status==='ended'){this.closeMTT('Tournament cancelled.');await this.save();this.broadcast();return false}
+   if(data?.incident&&data.incident===d.mttRecovery?.id&&!d.mttRecovery.held)return false;
+  }catch{/* Freeze in place before consuming an expired turn or boundary. */}
+  if(!d.mttRecovery?.held){holdChildRecovery(d,'lease',Math.min(Date.now(),d.turnDeadline||d.phaseDeadline||Date.now()));await this.save();this.broadcast()}
+  return false;
+ }
+ async recoverMTT(body){
+  const d=this.data,{operation,code,number,id,minHand,freezeAt,previousStatus,snapshot}=body;
+  if(!this.isMTT()||d.tournamentCode!==code||d.tournamentTableNumber!==number)
+   return json({error:'Tournament checkpoint is missing.'},404);
+  // Reconciliation between a report and its acknowledgement is allowed to
+  // reshape the roster. Validate or fence only after that boundary is stored.
+  if(operation==='probe'&&this.mttBoundaryInFlight)return json({ok:true,transition:'boundary'});
+  if(operation==='hold'&&this.mttBoundaryInFlight)await this.mttBoundaryInFlight;
+  if(operation==='hold'){
+   holdChildRecovery(d,id,Math.min(Date.now(),Number(freezeAt)||Date.now()));
+   await this.state.storage.deleteAlarm();
+   await this.save();
+   this.broadcast();
+  }
+  try{
+   // A reported showdown can already have the next roster. The finished hand
+   // was checked at settlement, before the roster reconciliation cleared cards.
+   const reconciledBoundary=d.street==='showdown'&&d.handNumber>0&&d.pot===0&&
+    d.mttBoundaryReportedSequence===d.handNumber&&Number(d.lastResult?.finishedAt)>0&&
+    d.players.every(player=>!player.cards?.length&&!player.bet&&!player.contributed);
+   if(!Number.isSafeInteger(d.handNumber)||d.handNumber<minHand||
+      !Array.isArray(d.players)||!d.players.length&&d.street!=='finished'&&!reconciledBoundary||
+      d.players.some(p=>!Number.isSafeInteger(p.chips)||p.chips<0)||
+      (d.started&&!['waiting','showdown'].includes(d.street)&&!Number.isSafeInteger(d.turnIndex)))throw Error('Invalid checkpoint');
+   if(d.started&&d.street!=='waiting'&&!reconciledBoundary)this.verifyDeck({includeLegacy:true});
+  }catch{return json({error:'Tournament checkpoint did not validate.'},422)}
+  if(operation==='release'){
+   if(!releaseChildRecovery(d,id,Date.now()))return json({error:'Recovery fence is not current.'},409);
+   if(previousStatus==='starting'&&!d.started&&d.street==='waiting')await this.controlMTT({type:'start',snapshot});
+   else{
+    const times=[d.phaseDeadline,d.turnDeadline,d.turnReminderAt].filter(Number.isFinite);
+    if(times.length)await this.state.storage.setAlarm(Math.min(...times));
+    await this.save();
+    this.broadcast();
+   }
+  }
+  return json({ok:true,handNumber:d.handNumber});
+ }
 async controlMTT(body){
  const d=this.data;if(!this.isMTT())throw Error('Not a tournament child table.');const type=String(body?.type||''),now=Number(body?.now)||Date.now(),snapshot=body?.snapshot;if(snapshot){d.tournamentClock=snapshot.clock||d.tournamentClock;d.tournamentBreak=snapshot.scheduledBreak||null;d.tournamentBreakSchedule=snapshot.breakSchedule||null;d.tournamentStatus=snapshot.status||null}
  if(type==='start'){
@@ -208,6 +282,10 @@ async controlMTT(body){
  if(type==='resume'&&d.turnDeadline)this.armTurnReminder(now);if(type==='resume')this.driveTestBots();await this.save();this.broadcast();return{ok:true,status:d.street==='finished'?'finished':d.paused?'paused':'running',handNumber:d.handNumber||0};
 }
 async alarm(){await this.load();if(!this.data)return;const d=this.data;
+ if(this.isMTT()&&this.env?.TOURNAMENTS&&
+   (d.mttRecovery?.id==='lease'&&d.mttRecovery.held||d.started&&!d.paused&&(showdownExpired(d)||d.turnDeadline&&d.turnDeadline<=Date.now()))){
+  if(!await this.checkMTTAlarmLease()){if(d.street!=='finished')await this.state.storage.setAlarm(Date.now()+5000);return}
+ }
  if(d.street==='finished'&&this.networkMatchPending()&&!await this.finishCoinTable())return;
  if(d.coinTable&&Date.now()>=Date.parse(d.coinTable.deadline)){
   const expiration=this.pokerNightJoinQueue.then(()=>this.expireCoinTable());
@@ -413,6 +491,7 @@ async fetch(req){
  if(u.pathname==='/recover'&&req.method==='POST'){const b=await req.json().catch(()=>({})),accountId=String(b.accountId||'');if(!accountId)return json({error:'Account id required.'},400);const p=this.data.players.find(x=>!x.testBot&&x.accountId===accountId);if(!p)return json({error:'No player seat is linked to this account.'},404);return json({code:this.data.code,token:p.token,playerId:p.id,host:!!p.host,finished:this.data.street==='finished'})}
  if(u.pathname==='/admin-control'&&req.method==='POST'){if(this.isMTT())return json({error:'Tournament child tables are controlled by the tournament coordinator.'},403);const b=await req.json().catch(()=>({})),action=String(b.action||'').toLowerCase(),host=this.data.players.find(p=>p.host&&!p.testBot);if(!host)return json({error:'Host seat unavailable.'},409);try{if(action==='pause')this.pause(host);else if(action==='resume')this.resume(host);else if(action==='end'){endTournamentState(this.data);this.clearTurnClock();this.armPostgame(this.data.endedAt);this.logAction({type:'admin-end',text:'Game ended by Crashout owner console.'})}else return json({error:'Action must be pause, resume, or end.'},400);await this.save();if(action==='end'){await this.finishCoinTable();await this.syncGameRegistrySnapshot()}this.broadcast();return json(this.adminSummary())}catch(e){return json({error:e.message},409)}}
  if(u.pathname==='/mtt/control'&&req.method==='POST'){if(!this.isMTT())return json({error:'Not a tournament child table.'},403);try{return json(await this.controlMTT(await req.json()))}catch(e){return json({error:e.message},400)}}
+ if(u.pathname==='/mtt/recovery'&&req.method==='POST')return this.recoverMTT(await req.json());
  if(u.pathname==='/join'&&req.method==='POST'){
   if(!this.data.pokerNight&&!this.data.coinTable)return this.joinTable(req);
   const joining=this.pokerNightJoinQueue.then(async()=>{await this.load();return this.joinTable(req)});

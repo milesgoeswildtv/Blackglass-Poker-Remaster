@@ -170,6 +170,9 @@ export default function Lobby({ initialPanel = '' }) {
             </button>)}
           </nav>
           {notice && <p className="cinemaAuthNotice" role="status">{notice}</p>}
+          {account?.account?.tournamentNotices?.slice(0, 2).map(item => <p className="cinemaAuthNotice" key={item.id}>
+            Tournament {item.code} was cancelled. {item.refunded && 'Your original buy-in was refunded to NetwØrk.'}
+          </p>)}
           {authLoading ? <p className="cinemaAuthNotice" role="status">Checking your Network session…</p> : account
             ? <a className="cinemaSession" href="#/practice">Play bots <ClubArrow/></a>
             : <a className="cinemaSession" href={networkSignIn()}>Log in through CrashØut NetwØrk <ClubArrow/></a>}

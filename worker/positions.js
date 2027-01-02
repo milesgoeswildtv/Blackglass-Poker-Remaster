@@ -42,3 +42,28 @@ export function worstBalanceSeat({players,incomingPlayerId,dealerPlayerId,dealer
  if(!candidates.length)return null;
  candidates.sort((a,b)=>a.handsUntilBigBlind-b.handsUntilBigBlind||a.seat-b.seat);return candidates[0].seat;
 }
+
+// When the original button makes every open seat the small blind, move it the
+// shortest clockwise distance that lets the incoming player post their owed BB.
+export function resolveBalanceSeat(options){
+ const seat=worstBalanceSeat(options);
+ if(seat!=null)return{seat};
+ const {players,incomingPlayerId,dealerPlayerId,dealerSeat,capacity}=options;
+ const existing=activeRows(players).filter(p=>p.id!==incomingPlayerId);
+ const taken=new Set(existing.map(p=>Number(p.seat)));
+ if(!existing.length)return{seat:1};
+ const nextButton=existing[(currentDealerIndex(existing,dealerPlayerId,dealerSeat)+1)%existing.length];
+ const candidates=[];
+ for(let open=1;open<=capacity;open++){
+  if(taken.has(open))continue;
+  const roster=activeRows([...existing,{id:incomingPlayerId,seat:open,chips:1}]);
+  const incoming=roster.findIndex(p=>p.id===incomingPlayerId);
+  const offset=roster.length===2?1:2;
+  const button=(incoming+roster.length-offset)%roster.length;
+  const previousDealer=roster[(button+roster.length-1)%roster.length];
+  candidates.push({seat:open,previousDealerId:previousDealer.id,
+   distance:(Number(roster[button].seat)-Number(nextButton.seat)+capacity)%capacity});
+ }
+ candidates.sort((a,b)=>a.distance-b.distance||a.seat-b.seat);
+ return candidates[0]??null;
+}

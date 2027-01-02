@@ -8,8 +8,8 @@
 | Create a regular table | Signed-in player, free. Share its link or opt in to the open-game list |
 | Join a friend’s table or an open game | Signed-in player, free |
 | Schedule a one-off or weekly PØker Night | Signed-in player, free |
-| Join a tournament | Signed-in player, free |
-| Create a tournament | Existing permanent CrashØut NetwØrk Store license, $25 USD |
+| Join a tournament | Signed-in player. Entry is free or uses the host's locked CØIN buy-in |
+| Create a tournament | Permanent CrashØut NetwØrk Exchange license, $5 USD |
 
 The Network remains the source of truth for sign-in and the tournament license. Old PØker host credits stay in historical account records. The current create path checks the Network license for tournaments. An entitlement outage does not interrupt regular table creation, entry, or practice.
 

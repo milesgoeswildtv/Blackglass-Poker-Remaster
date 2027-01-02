@@ -1,0 +1,65 @@
+{
+  "candidateReleases": {
+    "folded": "c333f3744fe82a6fab24b8c103461293d4be52da",
+    "crashoutNetwork": "c200e8c136594c3271035f65dcedeea30f4af445"
+  },
+  "staging": {
+    "worker": "https://folded-poker-staging.afterdarklabs.workers.dev",
+    "pages": "https://crashout-network-staging.pages.dev",
+    "supabaseProject": "ehoiimqjovoecqjgpksl",
+    "pairedDeploymentCI": "https://github.com/milesgoeswildtv/crashout-network/actions/runs/53155167460",
+    "workerPublished": true,
+    "pagesPublished": true,
+    "ciFixtureProvisioningHttpStatus": 401,
+    "postgresMaxConnections": 60,
+    "edgeFunctions": {
+      "network-game-events": 7,
+      "poker-host-access": 4,
+      "poker-host-checkout": 4,
+      "poker-host-webhook": 4
+    }
+  },
+  "hostedOAuth": {
+    "verifiedAt": "2027-01-01T15:06:19.911Z",
+    "testIdentities": 4,
+    "hostedSignIn": "passed",
+    "consentPageAndApproval": "passed",
+    "callbackAndCanonicalIdentity": "passed",
+    "networkSessionRefresh": "passed",
+    "logoutClearedGameCookie": true,
+    "signedOutIdentityHttpStatus": 401,
+    "relogin": "passed",
+    "walletAndEntitlementBridge": "blocked by staging adapter authentication",
+    "fixtureProvisionerClosedHttpStatus": 410,
+    "fixtureBalanceCoin": 400,
+    "fixtureCasualEntries": 0,
+    "fixtureLicenseOrders": 0
+  },
+  "stagingReconciliation": {
+    "openTournaments": 0,
+    "startedTournaments": 0,
+    "escrowCoin": 0,
+    "negativeWallets": 0,
+    "invalidEntries": 0,
+    "unreconciledEvents": 0
+  },
+  "stripeTestMode": {
+    "checkoutAvailable": false,
+    "advertisedOfferUsdCents": 500,
+    "sandboxExposedByConnection": false,
+    "checkoutAttempts": 0,
+    "gate": "blocked"
+  },
+  "hostedCapacity": {
+    "stageReleaseMarkers": "passed",
+    "workloadStarted": false,
+    "gate": "blocked"
+  },
+  "continuousHostedSoak": {
+    "requiredSeconds": 86400,
+    "qualifiedSeconds": 0,
+    "gate": "not started"
+  },
+  "productionDeploymentPerformed": false,
+  "verdict": "hold"
+}

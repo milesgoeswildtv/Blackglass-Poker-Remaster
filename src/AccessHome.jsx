@@ -1,4 +1,6 @@
-export const NETWORK_BASE = 'https://crashout.games';
+export const NETWORK_BASE = globalThis.location?.hostname === 'folded-poker-staging.afterdarklabs.workers.dev'
+  ? 'https://crashout-network-staging.pages.dev'
+  : 'https://crashout.games';
 export const NETWORK_HOST_STORE = `${NETWORK_BASE}/exchange/poker`;
 
 export function networkSignIn(next = '') {

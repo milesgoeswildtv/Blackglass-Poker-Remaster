@@ -255,6 +255,12 @@ html[data-poker-skin] .clubDialogHeader h2 { margin: 0; font-family: var(--club-
 .clubSetting small { color: var(--club-silver); }
 .clubCreateAction small { display: block; }
 .clubCreatePresets { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 18px; }
+.clubTournamentTerms { border: 0; margin: 0; padding: 0; min-width: 0; }
+.clubTournamentTerms select { min-height: 44px; width: 100%; color: var(--club-bone); background: #222325; border: 1px solid var(--club-edge); }
+.clubTournamentTerms input[type="range"] { width: 100%; accent-color: var(--club-accent); }
+.clubPrizeEditor, .clubTournamentReview { border-top: 1px solid var(--club-edge); padding-top: 10px; }
+.clubPrizeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+.clubPrizeRow label { min-width: 90px; max-width: 112px; }
 .clubPreset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .clubPreset legend { margin-bottom: 7px; padding: 0; font-weight: 650; }
 .clubPreset div { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
