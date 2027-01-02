@@ -56,7 +56,7 @@ function StationDockContent({ audio }) {
   return <div className="stationDock" role="group" aria-label={STATION_NAME}>
     <button type="button" className="stationDockOpen" aria-label={`Open ${STATION_NAME}`} title={STATION_NAME}
       onClick={event => audio.open('station', event.currentTarget)}>
-      <StationIcon/><span>StatiØn</span>{playing(state.status) && <i aria-hidden="true"/>}
+      <StationIcon/><span>{STATION_NAME}</span>{playing(state.status) && <i aria-hidden="true"/>}
     </button>
     <PlayButton station={audio.station} state={state} compact/>
     {state.track && <button type="button" className="stationDockMute" aria-label="Mute station"
@@ -119,20 +119,24 @@ export function StationPanel() {
     </div>}
     <div className="stationTransport">
       <PlayButton station={station} state={state}/>
+      {state.track && <button type="button" className="pokerSecondary" onClick={station.previous}>Previous</button>}
       {state.track && <button type="button" className="pokerSecondary" onClick={station.next}>Next</button>}
       {!state.track && state.status === 'error' && <button type="button" className="pokerSecondary" onClick={station.load}>Reload station</button>}
     </div>
-    {state.playlists.length > 1 && <label className="audioSelect">Playlist
-      <select value={state.playlistId || ''} onChange={event => station.setPlaylist(event.target.value)}>
-        {state.playlists.map(item => <option key={item.id} value={item.id} disabled={!item.tracks.length}>{item.title}</option>)}
-      </select>
-    </label>}
+    {state.playlists.length > 0 && <fieldset className="stationPlaylists">
+      <legend>Playlist</legend>
+      {state.playlists.map(item => <label className="stationPlaylist" key={item.id}>
+        <input type="radio" name="station-playlist" checked={item.id === state.playlistId}
+          disabled={!item.tracks.length} onChange={() => station.setPlaylist(item.id)}/>
+        <span>{item.title}</span>
+      </label>)}
+    </fieldset>}
     <StationBasic station={station} state={state}/>
   </section>;
 }
 
 export function AudioSettings({ openStation }) {
-  const { prefs, update, tableCue, station } = usePokerAudio();
+  const { prefs, update, tableCue, station, interfaceFeedback } = usePokerAudio();
   const state = useStation(station);
 
   return <div className="audioSettings">
@@ -145,10 +149,10 @@ export function AudioSettings({ openStation }) {
     <fieldset><legend><PokerName/> SFX</legend>
       <Toggle checked={prefs.gameEnabled} onChange={gameEnabled => update({ gameEnabled })}>Gameplay sound effects</Toggle>
       <div className="audioLevelRow">
-        <Volume label="Gameplay SFX volume" value={prefs.gameVolume} onChange={gameVolume => update({ gameVolume })}/>
+        <Volume label="SFX volume" value={prefs.gameVolume} onChange={gameVolume => update({ gameVolume })}/>
         <Mute label="Mute PØker SFX" value={prefs.sfxMuted} onChange={sfxMuted => update({ sfxMuted })}/>
       </div>
-      <Volume label="Interface SFX volume" value={prefs.interfaceVolume} onChange={interfaceVolume => update({ interfaceVolume })}/>
+      <Volume label="Interface SFX level" value={prefs.interfaceVolume} onChange={interfaceVolume => update({ interfaceVolume })}/>
       <div className="audioStyleRow">
         <label className="audioSelect">SFX personality
           <select value={prefs.style} onChange={event => update({ style: event.target.value })}>
@@ -156,9 +160,8 @@ export function AudioSettings({ openStation }) {
           </select>
         </label>
         <button type="button" className="pokerSecondary" disabled={!prefs.gameEnabled || prefs.sfxMuted || prefs.masterMuted || !prefs.masterVolume || !prefs.gameVolume}
-          onClick={() => void tableCue('turn')}>Preview sound</button>
+          onClick={() => void tableCue('check', { signal: interfaceFeedback.capture() })}>Preview sound</button>
       </div>
-      <Toggle checked={prefs.ducking} onChange={ducking => update({ ducking })}>Lower station volume briefly for my turn alerts</Toggle>
     </fieldset>
     <fieldset><legend>Club atmosphere</legend>
       <Toggle checked={prefs.ambienceEnabled} onChange={ambienceEnabled => update({ ambienceEnabled })}>Private room ambience</Toggle>
@@ -169,7 +172,6 @@ export function AudioSettings({ openStation }) {
     <fieldset><legend>Table sound balance</legend>
       <Volume label="Card sounds" value={prefs.cardsVolume} onChange={cardsVolume => update({ cardsVolume })}/>
       <Volume label="Chip sounds" value={prefs.chipsVolume} onChange={chipsVolume => update({ chipsVolume })}/>
-      <Volume label="Turn and timer alerts" value={prefs.alertsVolume} onChange={alertsVolume => update({ alertsVolume })}/>
     </fieldset>
     <fieldset><legend>{STATION_NAME}</legend>
       <StationBasic station={station} state={state}/>

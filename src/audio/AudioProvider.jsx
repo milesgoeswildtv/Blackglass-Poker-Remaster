@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createStation, stationPreferenceKey, STATION_NAME } from '../../packages/crashout-station/index.js';
+import { createStation, stationPreferenceKey, STATION_NAME, stationManifestUrl } from '../../packages/crashout-station/index.js';
+import { createInterfaceFeedback } from './interface-feedback.js';
 import { AudioContext } from './audio-context.js';
 import { AudioSettings, StationPanel } from './AudioControls.jsx';
 import { createEffects } from './effects.js';
@@ -9,31 +10,26 @@ import './audio.css';
 function createAudio() {
   const effects = createEffects();
   const station = createStation({
-    manifestUrl: import.meta.env.VITE_CRASHOUT_STATION_MANIFEST || '/station/manifest.json',
+    manifestUrl: import.meta.env.VITE_CRASHOUT_STATION_MANIFEST || stationManifestUrl,
+    defaultPlaylistId: 'folded',
     getAudioContext: effects.getContext
   });
-  return { effects, station };
+  return { effects, station, interfaceFeedback: createInterfaceFeedback(effects.play) };
 }
 
 export function PokerAudioProvider({ children }) {
-  const [{ effects, station }] = useState(createAudio);
+  const [{ effects, station, interfaceFeedback }] = useState(createAudio);
   const [prefs, setPrefs] = useState(loadAudioPreferences);
   const current = useRef(prefs);
   const [view, setView] = useState(null);
   const dialog = useRef(null);
   const trigger = useRef(null);
-  const duckTimer = useRef(null);
-  const duck = useRef(1);
 
   const apply = useCallback((next, { persist = true } = {}) => {
     current.current = next;
     setPrefs(next);
     effects.update(next);
-    if (!next.ducking) {
-      clearTimeout(duckTimer.current);
-      duck.current = 1;
-    }
-    station.setMix({ master: masterLevel(next), duck: duck.current });
+    station.setMix({ master: masterLevel(next) });
     if (persist) {
       try { localStorage.setItem(audioPreferenceKey, JSON.stringify(next)); } catch { /* Keep the session values. */ }
     }
@@ -42,88 +38,87 @@ export function PokerAudioProvider({ children }) {
   useEffect(() => {
     apply(current.current);
     void station.load();
+    effects.prepareInterface();
     const unlock = event => { if (event.isTrusted) effects.unlock(); };
     const wake = () => { if (document.visibilityState === 'visible') effects.resume(); };
-    const navigate = () => { void effects.play('navigate', { bus: 'interface' }); };
-    const uiAction = event => {
-      const cue = event.target?.closest?.('[data-poker-ui-sound]')?.dataset.pokerUiSound;
-      if (event.isTrusted && cue) void effects.play(cue, { bus: 'interface' });
-    };
+    const visibility = () => { interfaceFeedback.reset(); wake(); };
+    const sleep = () => interfaceFeedback.suspend(true);
+    const activate = () => { interfaceFeedback.suspend(false); wake(); };
     const sync = event => {
       if (event.key === audioPreferenceKey) apply(loadAudioPreferences(), { persist: false });
       if (event.key === stationPreferenceKey && event.newValue) {
-        try { station.setPreferences(JSON.parse(event.newValue), { persist: false }); } catch { /* Ignore invalid settings. */ }
+        try {
+          const { volume, muted, enabled } = JSON.parse(event.newValue);
+          station.setPreferences({ volume, muted, enabled }, { persist: false });
+        } catch { /* Ignore invalid settings. */ }
       }
     };
     window.addEventListener('pointerup', unlock, true);
     window.addEventListener('keydown', unlock, true);
     window.addEventListener('pageshow', wake);
-    window.addEventListener('hashchange', navigate);
-    window.addEventListener('click', uiAction, true);
+    window.addEventListener('hashchange', interfaceFeedback.capture);
+    window.addEventListener('pagehide', interfaceFeedback.reset);
+    window.addEventListener('click', unlock, true);
     window.addEventListener('storage', sync);
-    document.addEventListener('visibilitychange', wake);
+    document.addEventListener('visibilitychange', visibility);
     const telegram = window.Telegram?.WebApp;
     try {
-      if (telegram?.initData) telegram.onEvent?.('activated', wake);
+      if (telegram?.initData) {
+        telegram.onEvent?.('activated', activate);
+        telegram.onEvent?.('deactivated', sleep);
+      }
     } catch { /* Older Mini Apps still use document visibility. */ }
     return () => {
       window.removeEventListener('pointerup', unlock, true);
       window.removeEventListener('keydown', unlock, true);
       window.removeEventListener('pageshow', wake);
-      window.removeEventListener('hashchange', navigate);
-      window.removeEventListener('click', uiAction, true);
+      window.removeEventListener('hashchange', interfaceFeedback.capture);
+      window.removeEventListener('pagehide', interfaceFeedback.reset);
+      window.removeEventListener('click', unlock, true);
       window.removeEventListener('storage', sync);
-      document.removeEventListener('visibilitychange', wake);
+      document.removeEventListener('visibilitychange', visibility);
       try {
-        if (telegram?.initData) telegram.offEvent?.('activated', wake);
+        if (telegram?.initData) {
+          telegram.offEvent?.('activated', activate);
+          telegram.offEvent?.('deactivated', sleep);
+        }
       } catch { /* The Mini App may be closing. */ }
-      clearTimeout(duckTimer.current);
+      interfaceFeedback.reset();
       station.destroy();
       effects.dispose();
     };
-  }, [apply, effects, station]);
+  }, [apply, effects, station, interfaceFeedback]);
 
+  const panelTicket = useRef(null);
   useEffect(() => {
-    if (view && !dialog.current.open) dialog.current.showModal();
-  }, [view]);
+    if (!view) return;
+    if (!dialog.current.open) dialog.current.showModal();
+    const ticket = panelTicket.current;
+    panelTicket.current = null;
+    if (ticket) interfaceFeedback.present('panel', ticket);
+  }, [view, interfaceFeedback]);
 
   const update = useCallback(changes => {
     apply(normalizeAudio({ ...current.current, ...changes }));
     effects.unlock();
   }, [apply, effects]);
 
-  const interfaceCue = useCallback(cue => {
-    void effects.play(cue, { bus: 'interface' });
-  }, [effects]);
-
-  const tableCue = useCallback(async (cue, options) => {
-    const played = await effects.play(cue, options);
-    if (!played || options?.signal?.aborted || !current.current.ducking || (cue !== 'turn' && cue !== 'warning') ||
-      station.getSnapshot().status !== 'playing') return;
-    duck.current = .75;
-    station.setMix({ master: masterLevel(current.current), duck: duck.current });
-    clearTimeout(duckTimer.current);
-    duckTimer.current = setTimeout(() => {
-      duck.current = 1;
-      station.setMix({ master: masterLevel(current.current) });
-    }, 630);
-  }, [effects, station]);
+  const tableCue = useCallback((cue, options) => effects.play(cue, options), [effects]);
 
   const open = useCallback((requestedView, opener) => {
     trigger.current = opener || null;
+    panelTicket.current = interfaceFeedback.capture();
     setView(requestedView);
-    interfaceCue('navigate');
-  }, [interfaceCue]);
+  }, [interfaceFeedback]);
 
   function close() {
     dialog.current.close();
     setView(null);
     trigger.current?.focus();
-    interfaceCue('cancel');
   }
 
-  const audio = useMemo(() => ({ prefs, update, station, open, interfaceCue, tableCue, setAtmosphere: effects.setAtmosphere }), [
-    prefs, update, station, open, interfaceCue, tableCue, effects
+  const audio = useMemo(() => ({ prefs, update, station, open, interfaceFeedback, tableCue, setAtmosphere: effects.setAtmosphere }), [
+    prefs, update, station, open, interfaceFeedback, tableCue, effects
   ]);
 
   return <AudioContext.Provider value={audio}>
@@ -137,8 +132,8 @@ export function PokerAudioProvider({ children }) {
           <button type="button" className="pokerIconButton" aria-label="Close audio controls" onClick={close}>×</button>
         </header>
         {view === 'station'
-          ? <><StationPanel/><button type="button" className="pokerTextButton" onClick={() => setView('settings')}>All audio settings</button></>
-          : <AudioSettings openStation={() => setView('station')}/>}
+          ? <><StationPanel/><button type="button" className="pokerTextButton" onClick={() => open('settings', trigger.current)}>All audio settings</button></>
+          : <AudioSettings openStation={() => open('station', trigger.current)}/>}
       </div>}
     </dialog>
   </AudioContext.Provider>;

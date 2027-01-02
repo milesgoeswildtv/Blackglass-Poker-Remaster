@@ -19,6 +19,7 @@ class Media extends EventTarget {
   duration = 12;
   playCount = 0;
   failures = [];
+  error = null;
   volume = 1;
   muted = false;
 
@@ -30,6 +31,7 @@ class Media extends EventTarget {
     const failure = this.failures.shift();
     if (failure) return Promise.reject(failure);
     this.paused = false;
+    this.error = null;
     this.ended = false;
     this.dispatchEvent(new Event('playing'));
     return Promise.resolve();
@@ -37,6 +39,10 @@ class Media extends EventTarget {
   pause() {
     this.paused = true;
     this.dispatchEvent(new Event('pause'));
+  }
+  fail() {
+    this.error = { code: 4 };
+    this.dispatchEvent(new Event('error'));
   }
   end() {
     this.ended = true;
@@ -129,7 +135,8 @@ test('empty catalogs, denied autoplay and failed media have recoverable states',
   assert.equal(station.getSnapshot().status, 'blocked');
   station.play();
   assert.equal(station.getSnapshot().status, 'playing');
-  media.dispatchEvent(new Event('error'));
+  media.fail();
+  await Promise.resolve();
   assert.equal(station.getSnapshot().status, 'error');
   assert.match(station.getSnapshot().error, /Retry/);
   station.play();
@@ -151,8 +158,37 @@ test('catalog requests can be retried and published alternative audio sources re
   assert.equal(station.getSnapshot().status, 'ready');
   station.play();
   assert.match(media.src, /intro\.aac$/);
-  media.dispatchEvent(new Event('error'));
+  media.fail();
+  await Promise.resolve();
   assert.match(media.src, /intro\.mp3$/);
   assert.equal(station.getSnapshot().status, 'playing');
   station.destroy();
+});
+
+test('host default applies to fresh sessions and playlist choice keeps playback intent', async () => {
+  const library = { ...content, playlists: [...content.playlists, { id: 'other', title: 'Other', tracks: ['cue'] }] };
+  const f = fakeStation({ library });
+  const station = createStation({ ...f.options, defaultPlaylistId: 'other' });
+  await station.load();
+  assert.equal(station.getSnapshot().playlistId, 'other');
+  station.play();
+  station.setPlaylist('main');
+  station.setPlaylist('other');
+  station.setPlaylist('main');
+  assert.equal(station.getSnapshot().playlistId, 'main');
+  assert.equal(station.getSnapshot().track.id, 'intro');
+  assert.equal(f.media.paused, false);
+  assert.equal(f.count(), 1);
+  station.previous();
+  assert.equal(station.getSnapshot().track.id, 'cue');
+  station.pause();
+  station.setPlaylist('other');
+  assert.equal(station.getSnapshot().status, 'paused');
+  assert.equal(f.media.paused, true);
+  const next = createStation({ ...f.options, defaultPlaylistId: 'main' });
+  await next.load();
+  assert.equal(next.getSnapshot().playlistId, 'other');
+  assert.equal(next.getSnapshot().status, 'ready');
+  station.destroy();
+  next.destroy();
 });

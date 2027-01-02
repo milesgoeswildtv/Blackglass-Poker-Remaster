@@ -20,7 +20,7 @@ export default function ClubDialog({ title, label, opener, onClose, children, cl
     <div className="clubDialogContent">
       <header className="clubDialogHeader">
         <div>{label && <p>{label}</p>}<h2 id="club-panel-title" ref={titleRef} tabIndex={-1}>{title}</h2></div>
-        <button type="button" className="clubClose" aria-label="Close panel" data-poker-ui-sound="cancel" onClick={onClose}>×</button>
+        <button type="button" className="clubClose" aria-label="Close panel" onClick={onClose}>×</button>
       </header>
       {children}
     </div>

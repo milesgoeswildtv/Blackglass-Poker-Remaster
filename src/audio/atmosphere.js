@@ -27,7 +27,7 @@ export function createAtmosphere(fetcher) {
 
   function sync(context, master, prefs) {
     for (const stem of stems) {
-      const enabled = prefs[stem.enabled] && !prefs.masterMuted && prefs.masterVolume > 0;
+      const enabled = prefs[stem.enabled] && (stem.name !== 'room' || !prefs.sfxMuted) && !prefs.masterMuted && prefs.masterVolume > 0;
       const level = intensity * (enabled ? prefs[stem.volume] : 0);
       const existing = layers.get(stem.name);
       if (!level || context?.state !== 'running') {

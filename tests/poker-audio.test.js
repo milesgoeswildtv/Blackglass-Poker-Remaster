@@ -1,61 +1,67 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
-import { createPokerCueStream } from '../src/audio/poker-cues.js';
+import { createTablePresentation, awardTotals } from '../src/audio/poker-cues.js';
 import { loadAudioPreferences, audioPreferenceKey, masterLevel } from '../src/audio/preferences.js';
-import { sampleCounts, styles } from '../src/audio/sound-library.js';
+import { sampleCounts, samplePath, styles } from '../src/audio/sound-library.js';
 
 const me = 'me';
 const rival = 'other';
-const now = 1_000_000;
 const preset = (overrides = {}) => ({
-  handNumber: 3, started: true, street: 'preflop', board: [], bigBlind: 20, turnDeadline: now + 10000,
-  players: [{ id: me, turn: false }, { id: rival, turn: true }], actionLog: [], ...overrides
+  handNumber: 3, started: true, street: 'preflop', board: [], bigBlind: 20,
+  players: [{ id: me }, { id: rival }], actionLog: [], ...overrides
 });
-const cueNames = events => events.map(({ cue }) => cue);
+const action = (id, playerId, type) => ({ id, playerId, type, handNumber: 3 });
 
-test('initial, resync and stale snapshots do not replay gameplay effects', () => {
-  const stream = createPokerCueStream();
-  const action = { id: 'action', type: 'check', handNumber: 3, at: now };
-  assert.deepEqual(stream.accept(preset({ actionLog: [action] }), { live: true, playerId: me, now }), []);
-  const call = { id: 'call', type: 'call', handNumber: 3, at: now };
-  const board = { board: ['x','x','x'], street: 'flop', actionLog: [action, call] };
-  assert.deepEqual(stream.accept(preset(board), { live: false, playerId: me, now }), []);
-  assert.deepEqual(stream.accept(preset(board), { live: true, playerId: me, now }), []);
-  assert.deepEqual(stream.accept(preset(), { live: true, playerId: me, now }), []);
-  const fold = { id: 'fold', type: 'fold', handNumber: 3, at: now };
-  const next = preset({ ...board, actionLog: [call, fold] });
-  assert.deepEqual(cueNames(stream.accept(next, { live: true, playerId: me, now })), ['fold']);
-  assert.deepEqual(stream.accept(next, { live: true, playerId: me, now }), []);
+test('initial and resync snapshots seed unseen actions and boards silently', () => {
+  const present = createTablePresentation();
+  const first = action('check', me, 'check');
+  const second = action('call', rival, 'call');
+  const third = action('fold', me, 'fold');
+  assert.equal(present(preset({ actionLog: [first] }), { live: true }), null);
+  const board = { board: ['A', 'B', 'C'], street: 'flop', actionLog: [first, second] };
+  assert.equal(present(preset(board), { live: false }), null);
+  assert.deepEqual(present(preset(board), { live: true }), {
+    actions: [], deal: false, boardFrom: 3, reveals: [], pots: []
+  });
+  const next = preset({ ...board, actionLog: [second, third] });
+  assert.deepEqual(present(next, { live: true }).actions, [[me, third]]);
+  assert.deepEqual(present(next, { live: true }).actions, []);
 });
 
-test('a live hand cues deal, rule-driven board releases and tied pots once', () => {
-  const stream = createPokerCueStream();
-  stream.accept(preset(), { live: false, playerId: me, now });
+test('one displayed action per seat can sound and the rest of a batch is consumed', () => {
+  const present = createTablePresentation();
+  present(preset(), { live: false });
+  const call = action('call', me, 'call');
+  const raise = action('raise', me, 'raise');
+  const fold = action('fold', rival, 'fold');
+  const bookkeeping = action('time', rival, 'timebank');
+  const next = preset({ actionLog: [call, raise, fold, bookkeeping] });
+  assert.deepEqual(present(next, { live: true }).actions, [[me, raise], [rival, fold]]);
+  assert.deepEqual(present(preset({ actionLog: [call] }), { live: true }).actions, []);
+});
+
+test('runout uses the actual board and actual pot winners, including odd chips', () => {
+  const present = createTablePresentation();
+  present(preset(), { live: false });
   const open = preset({ handNumber: 4 });
-  assert.deepEqual(cueNames(stream.accept(open, { live: true, playerId: me, now })), ['chips', 'deal']);
-  const settled = { ...open, street: 'showdown', board: ['x','x','x','x','x'], lastResult: {
-    handNumber: 4, revealed: [{ id: me }], settledPot: 1540, pots: [{ winnerIds: [me, rival] }], awards: [{ playerId: me }]
-  } };
-  assert.deepEqual(cueNames(stream.accept(settled, { live: true, playerId: me, now })),
-    ['flop', 'flip', 'flip', 'showdown', 'collect', 'split']);
-  assert.deepEqual(stream.accept(settled, { live: true, playerId: me, now }), []);
+  assert.equal(present(open, { live: true }).deal, true);
+  const pots = [{ amount: 121, winnerIds: [me, rival] }, { amount: 85, winnerIds: [rival] }];
+  const revealed = [{ playerId: rival }];
+  const state = { ...open, street: 'showdown', board: ['A','B','C','D','E'],
+    lastResult: { handNumber: 4, revealed, pots, returns: [{ playerId: me, amount: 30 }] }
+  };
+  const step = present(state, { live: true });
+  assert.equal(step.boardFrom, 0);
+  assert.deepEqual(step.reveals, revealed);
+  assert.deepEqual(step.pots, pots);
+  assert.deepEqual([...awardTotals(state.lastResult)], [[me, 61], [rival, 145]]);
+  assert.deepEqual(present(state, { live: true }).pots, []);
+  assert.deepEqual(present(state, { live: true }).reveals, []);
+  const voluntary = { playerId: me };
+  assert.deepEqual(present({ ...state, lastResult: { ...state.lastResult, revealed: [...revealed, voluntary] } },
+    { live: true }).reveals, [voluntary]);
 });
-
-test('turn and low time notifications only target the local player and warn once', () => {
-  const stream = createPokerCueStream();
-  stream.accept(preset(), { live: false, playerId: me, now });
-  assert.equal(stream.warn(preset(), me, now + 4000), false);
-  const hero = preset({ players: [{ id: me, turn: true }, { id: rival, turn: false }] });
-  assert.deepEqual(cueNames(stream.accept(hero, { live: true, playerId: me, now })), ['turn']);
-  assert.equal(stream.warn(hero, me, now + 3900), true);
-  const timeBank = { ...hero, turnDeadline: now + 26000 };
-  assert.deepEqual(stream.accept(timeBank, { live: true, playerId: me, now }), []);
-  assert.equal(stream.warn(timeBank, me, now + 20000), false);
-  assert.deepEqual(stream.accept(timeBank, { live: false, playerId: me, now }), []);
-  assert.equal(stream.warn(timeBank, me, now + 21000), false);
-});
-
 test('legacy table volume and mute migrate to SFX preferences without muting master or station', () => {
   const map = new Map([['crashout_sfx_volume', '0.41'], ['crashout_sfx_muted', '1']]);
   const storage = { getItem: key => map.get(key) ?? null };
@@ -70,9 +76,9 @@ test('legacy table volume and mute migrate to SFX preferences without muting mas
   assert.equal(current.style, 'royalty');
 });
 
-test('all licensed-original SFX variants and six personality accents are packaged', async () => {
+test('all active table and interface samples are packaged', async () => {
   assert.equal(Object.keys(styles).length, 6);
   await Promise.all(Object.entries(sampleCounts).flatMap(([cue, count]) =>
-    Array.from({ length: count }, (_, i) => stat(new URL(`../public/assets/poker-foley/${cue}-${i + 1}.mp3`, import.meta.url))
+    Array.from({ length: count }, (_, i) => stat(new URL(`../public${samplePath(cue, i + 1)}`, import.meta.url))
       .then(file => assert.ok(file.size > 400, `Missing sound for ${cue}`)))));
 });

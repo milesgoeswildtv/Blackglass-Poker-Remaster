@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Card } from './PlayingCard.jsx';
 import { CoralRailLights } from './CoralRoom.jsx';
 import { ClubMark } from './TableDrawers.jsx';
@@ -6,6 +6,7 @@ import { ChipStack } from './ChipStack.jsx';
 import { AppearanceButton, useAppearance } from './Appearance.jsx';
 import { StationDock } from './audio/AudioControls.jsx';
 import { Wordmark } from './PokerPreview.jsx';
+import { awardTotals, seatActions } from './audio/poker-cues.js';
 import { useTableMotion } from './useTableMotion.js';
 import './gameplay.css';
 import './pregame.css';
@@ -39,13 +40,7 @@ function AvatarVisual({ player, className = '' }) {
 }
 
 function showdownWinners(state) {
-  const winners = new Map();
-  if (state.street === 'showdown') {
-    for (const award of state.lastResult?.awards || []) {
-      winners.set(award.playerId, (winners.get(award.playerId) || 0) + Number(award.amount || 0));
-    }
-  }
-  return winners;
+  return state.street === 'showdown' ? awardTotals(state.lastResult) : new Map();
 }
 
 function opponentEntries(players, me) {
@@ -73,7 +68,7 @@ export function TableTopbar({ code, state, onExit, showRoom, onToggleRoom, panel
     </div>
     <div className="bgTableNavigation">
       {realtime !== 'live' && <span role="status" className="bgConnection">Reconnecting</span>}
-      <button type="button" data-poker-ui-sound="navigate" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
+      <button type="button" id="bg-room-toggle" aria-controls="room-drawer" aria-expanded={showRoom} onClick={onToggleRoom}>Room</button>
       <AppearanceButton/>
       {panelsOpen && <button type="button" className="bgImmersion" onClick={onImmersion} aria-label="Return to immersion" title="Return to immersion"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>}
     </div>
@@ -85,26 +80,26 @@ function TurnMeter({ ratio }) {
 }
 
 function Bet({ amount, className = '' }) {
-  if (!(amount > 0)) return null;
+  if (!(amount > 0)) return <span className={`bgBetTarget ${className}`} aria-hidden="true"/>;
   return <div className={`ftp3Bet ${className}`}>
     <ChipStack amount={amount}/><b>{formatChips(amount)}</b>
   </div>;
 }
 
-function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestAction, me, onKick, onThrowTarget, throwingEnabled }) {
+function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, action, me, onKick, onThrowTarget, throwingEnabled }) {
   const { player, index, xy: [x, y], mobile: [mx, my], seatIndex } = entry;
   const showdown = state.street === 'showdown';
   const revealed = showdown && Array.isArray(player.cards) && player.cards.some(Boolean);
-  const showCards = state.started && !player.eliminated && !player.folded;
+  const showCards = state.started && (revealed || (!player.eliminated && !player.folded));
   const cards = revealed ? player.cards.slice(0, 2) : ['', ''];
   const won = winners.has(player.id);
   const allIn = player.chips === 0 && !player.eliminated && !player.folded && state.started && !showdown;
-  const actionLabel = player.id === latestAction?.playerId && !showdown
-    ? { call: 'Call', check: 'Check', raise: 'Raise', fold: 'Fold', allin: 'All in' }[latestAction.type] : null;
+  const actionLabel = !showdown && !player.sittingOut && !player.turn && player.bet > 0
+    ? { call: 'Call', raise: 'Raise', allin: 'All in' }[action?.type] : null;
   return <div className="ftp3SeatUnit" data-seat={seatIndex}
     style={{ '--seat-dx': `${x}%`, '--seat-dy': `${y}%`, '--seat-mx': `${mx}%`, '--seat-my': `${my}%` }}>
     <div className={`ftp3Seat ${player.turn ? 'turn' : ''} ${player.folded ? 'folded' : ''} ${player.eliminated ? 'out' : ''} ${player.sittingOut ? 'sittingout' : ''} ${allIn ? 'allin' : ''} ${showdown && winners.size ? won ? 'winner' : 'showdownDim' : ''}`}>
-      <div className={`ftp3SeatCards ${revealed ? 'bgRevealed' : ''}`}>{showCards && cards.map((card, i) =>
+      <div className="ftp3SeatCards">{showCards && cards.map((card, i) =>
         <Card key={i} c={card}/>)}</div>
       <div className={`ftp3SeatPlaque ${throwingEnabled ? 'throwableTarget' : ''}`} data-throw-player={player.id}
         data-bg-seat={player.id} role={throwingEnabled ? 'button' : undefined} tabIndex={throwingEnabled ? 0 : undefined}
@@ -121,16 +116,28 @@ function OpponentSeat({ entry, state, pos, turnLeft, turnRatio, winners, latestA
         {won && <i className="ftp3Win">+{formatChips(winners.get(player.id))}</i>}
         {(player.eliminated || player.folded || allIn || actionLabel) && !player.sittingOut && !player.turn &&
           <i className="bgSeatAction">{player.eliminated ? 'Out' : player.folded ? 'Folded' : allIn ? 'All in' : actionLabel}</i>}
+        <PresentationLabel action={action} player={player} state={state}/>
         {me?.host && !state.started && !player.host && <button type="button" className="ftp3SeatKick" onClick={event => {
           event.stopPropagation(); onKick?.(player.id);
         }} aria-label={`Remove ${player.name}`}>×</button>}
       </div>
     </div>
-    {state.started && <Bet amount={player.bet}/>}
+    {state.started && <Bet amount={showdown ? 0 : player.bet}/>}
   </div>;
 }
 
-export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKick, onThrowTarget, throwingEnabled = false }) {
+function PresentationLabel({ action, player, state }) {
+  if (!state.started || !action || player.folded || (player.eliminated && state.street !== 'showdown')) return null;
+  const street = action.street;
+  const previous = { flop: 'preflop', turn: 'flop', river: 'turn', showdown: 'river' }[state.street];
+  if (street && street !== state.street && street !== previous
+      && !(state.street === 'showdown' && action.type !== 'check')) return null;
+  const label = action.type === 'check' && !player.turn ? 'Check' :
+    !player.bet || state.street === 'showdown' ? { call: 'Call', raise: 'Raise', allin: 'All in' }[action.type] : null;
+  return label && <i className="bgSeatAction" data-bg-action={action.id}>{label}</i>;
+}
+
+export function PokerFelt({ state, snapshotKind, realtime, finished, pos, turnLeft, turnRatio, me, onKick, onThrowTarget, throwingEnabled = false }) {
   const winners = showdownWinners(state);
   const entries = opponentEntries(state.players, me);
   const showdown = state.street === 'showdown';
@@ -138,9 +145,10 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
   const pot = showdown
     ? state.lastResult?.contestedPot ?? state.lastResult?.settledPot ?? 0
     : state.pot || 0;
-  const latestAction = state.actionLog?.at(-1);
-  const motionLayer = useTableMotion(state);
+  const actions = useMemo(() => seatActions(state), [state]);
+  const latest = Array.from(actions.values()).at(-1);
   const appearance = useAppearance();
+  const motionLayer = useTableMotion(state, snapshotKind, realtime, actions, appearance?.preferences.motion);
   return <section className="ftp3Stage" data-opponents={entries.length} data-player-count={state.players.length}
     data-street={state.street} data-hero-turn={me?.turn && state.started && !state.paused ? 'true' : undefined} aria-label="Poker table">
     <div className="pokerTableRail" aria-hidden="true">
@@ -152,7 +160,7 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
       <span className="bgEmptySeat" key={`${x}-${y}`} title="Open seat"
         style={{ '--empty-x': `${x}%`, '--empty-y': `${y}%` }} aria-hidden="true">+</span>)}
     {entries.map(entry => <OpponentSeat key={entry.player.id} entry={entry} state={state} pos={pos}
-      turnLeft={turnLeft} turnRatio={turnRatio} winners={winners} latestAction={latestAction} me={me}
+      turnLeft={turnLeft} turnRatio={turnRatio} winners={winners} action={latest?.playerId === entry.player.id ? latest : null} me={me}
       onKick={onKick} onThrowTarget={onThrowTarget} throwingEnabled={throwingEnabled && state.started}/>)}
     <div className="ftp3Board" aria-label="Community cards">{Array.from({length: 5}, (_, index) => state.board[index]
       ? <Card key={`${state.handNumber}-${index}`} c={state.board[index]}/>
@@ -164,7 +172,7 @@ export function PokerFelt({ state, finished, pos, turnLeft, turnRatio, me, onKic
     {(state.started || finished) && <div className="ftp3Pot"><ChipStack amount={pot}/><div><small>{showdown ? 'AWARDED' : 'POT'}</small><strong>{formatChips(pot)}</strong></div></div>}
     {pots.length > 1 && <div className="ftp3SidePots">{pots.map((sidePot, index) =>
       <span key={index}><small>{index ? `SIDE ${index}` : 'MAIN'}{showdown && sidePot.winnerIds?.length > 1 ? ' · SPLIT' : ''}</small><b>{formatChips(sidePot.amount)}</b></span>)}</div>}
-    {me && state.started && <Bet amount={me.bet} className="bgHeroBet"/>}
+    {me && state.started && <Bet amount={showdown ? 0 : me.bet} className="bgHeroBet"/>}
     <div className="bgTableMotion" ref={motionLayer} aria-hidden="true"/>
   </section>;
 }
@@ -194,6 +202,7 @@ export function TableHUD({
   const check = state.toCall === 0;
   const cards = Array.isArray(me?.cards) ? me.cards : [];
   const winners = showdownWinners(state);
+  const latest = useMemo(() => Array.from(seatActions(state).values()).at(-1), [state]);
   const heroWon = !!(me && winners.has(me.id));
   const heroDim = !!(winners.size && me && !heroWon);
   const chatLabel = unreadChat ? `Chat, ${unreadChat} unread message${unreadChat === 1 ? '' : 's'}` : 'Chat';
@@ -218,6 +227,7 @@ export function TableHUD({
         {canTimeBank && <button type="button" className="ftp3ExtraTime"
           title="Add 15 seconds of decision time" onClick={() => onAction('timebank')}>+15s</button>}
         {canAct && turnLeft != null && <><em className="bgHeroSeconds">{turnLeft}s</em><TurnMeter ratio={turnRatio}/></>}
+        {me && latest?.playerId === me.id && <PresentationLabel action={latest} player={me} state={state}/>}
         {heroWon && <i className="ftp3Win">+{formatChips(winners.get(me.id))}</i>}
       </div>
     </div>}
@@ -290,12 +300,12 @@ export function TableHUD({
       </>}
 
       <div className="ftp3UtilityBar">
-        {chatEnabled && <button type="button" className={`ftp3Chat ${showChat ? 'active' : ''}`} data-poker-ui-sound="navigate" onClick={onToggleChat}
+        {chatEnabled && <button type="button" className={`ftp3Chat ${showChat ? 'active' : ''}`} onClick={onToggleChat}
           aria-expanded={showChat} aria-controls="chat-drawer" aria-label={chatLabel}>
           <ChatIcon/>Chat{unreadChat > 0 ? ` (${unreadChat})` : ''}
         </button>}
         <button type="button" className={`ftp3HandLog ${showHistory ? 'active' : ''}`}
-          data-poker-ui-sound="navigate" onClick={() => setShowHistory(open => !open)} aria-expanded={showHistory} aria-controls="session-drawer">
+          onClick={() => setShowHistory(open => !open)} aria-expanded={showHistory} aria-controls="session-drawer">
           <LogIcon/>Hand Log
         </button>
         <StationDock/>

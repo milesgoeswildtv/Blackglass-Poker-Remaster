@@ -1,3 +1,4 @@
+import { useInterfaceFeedback } from './audio/interface-feedback.js';
 import React, { useEffect, useRef, useState } from 'react';
 import ClubArrow from './cinema/ClubArrow.jsx';
 import './home.css';
@@ -52,6 +53,7 @@ export default function Lobby({ initialPanel = '' }) {
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
+  const feedback = useInterfaceFeedback();
   const [panel, setPanel] = useState(initialPanel);
   const [draft, setDraft] = useState(defaultTable);
   const pending = useRef(false);
@@ -99,6 +101,7 @@ export default function Lobby({ initialPanel = '' }) {
 
   function openPanel(event, next) {
     opener.current = event.currentTarget;
+    if (panel !== next) feedback.notify('panel');
     setPanel(next);
   }
 
@@ -113,6 +116,7 @@ export default function Lobby({ initialPanel = '' }) {
   }
 
   async function logout() {
+    const ticket = feedback.begin?.();
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error();
@@ -120,20 +124,22 @@ export default function Lobby({ initialPanel = '' }) {
       setPanel('');
       setAccount(null);
       localStorage.removeItem('ftp_name');
-    } catch { setMsg('Could not sign out. Try again.'); }
+    } catch { setMsg('Could not sign out. Try again.'); feedback.notify('reject', ticket); }
   }
 
   async function updateNotification(key, value) {
     if (notificationBusy) return;
+    const ticket = feedback.begin?.();
     setNotificationBusy(key);
     setMsg('');
     try {
       const response = await fetch('/api/account/notifications', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ notifications: { ...notifications, [key]: !!value } }) });
       const result = await response.json();
-      if (!response.ok) { setMsg(result.error || 'Could not update notifications.'); return; }
+      if (!response.ok) { setMsg(result.error || 'Could not update notifications.'); feedback.notify('reject', ticket); return; }
       setAccount(current => ({ ...current, account: result.account }));
-    } catch { setMsg('Could not update notifications.'); }
+      feedback.notify('confirm', ticket);
+    } catch { setMsg('Could not update notifications.'); feedback.notify('reject', ticket); }
     finally { setNotificationBusy(''); }
   }
 
@@ -146,8 +152,8 @@ export default function Lobby({ initialPanel = '' }) {
           <a ref={mark} className="pokerHomeLogo cinemaLogo" href="#/" aria-label="PØker home"><Wordmark/></a>
           <nav aria-label="Main navigation">
             <StationDock/><AppearanceButton/>
-            {account && identity && <button type="button" className="homeIdentityTicket" data-poker-ui-sound="navigate"
-              onClick={() => setProfileOpen(true)} aria-label="Open player profile">
+            {account && identity && <button type="button" className="homeIdentityTicket"
+              onClick={() => { setProfileOpen(true); feedback.notify('panel'); }} aria-label="Open player profile">
               <span className="homeIdentityAvatar">{identity.avatarUrl ? <img src={identity.avatarUrl} alt=""/> : <i>{avatarFallback(name)}</i>}</span>
               <span className="homeIdentityCopy"><strong>{name}</strong><small>Profile</small></span>
             </button>}
@@ -158,7 +164,7 @@ export default function Lobby({ initialPanel = '' }) {
           <h1 id="cinema-home-title">{account ? <>Pull up <br/>a chair.</> : <>Your table. <br/><em>Your mood.</em></>}</h1>
           <p className="cinemaDescription">{account ? 'Find an open game or bring your people to the table.' : 'Play-chip poker with friends. Practice against bots or choose a CØIN table.'}</p>
           <nav className="cinemaMenu" aria-label="Poker lobby">
-            {navigation.map(([key, label, detail]) => <button key={key} type="button" data-poker-ui-sound="navigate"
+            {navigation.map(([key, label, detail]) => <button key={key} type="button"
               aria-label={label} aria-describedby={`cinema-menu-${key}`} aria-haspopup="dialog" aria-expanded={panel === key} onClick={event => openPanel(event, key)}>
               <span><strong>{label}</strong><small id={`cinema-menu-${key}`}>{detail}</small></span><ClubArrow className="cinemaMenuArrow"/>
             </button>)}
@@ -178,7 +184,7 @@ export default function Lobby({ initialPanel = '' }) {
           <TablePreview/>
         </section>
         <SkinGallery/>
-        <section className="homeUtilityEntry"><button type="button" onClick={() => setEngineOpen(true)}>
+        <section className="homeUtilityEntry"><button type="button" onClick={() => { setEngineOpen(true); feedback.notify('panel'); }}>
           <span>ENGINE + FAIRNESS</span><small>Architecture, fairness and published mass-simulation audit</small><em>OPEN REPORT →</em></button></section>
         <footer className="homeFooter">
           <div className="studioCredit"><img src={assets.default.studioLogo} alt="Lost Crashout Studios"/>
@@ -198,7 +204,7 @@ export default function Lobby({ initialPanel = '' }) {
       {panel === 'settings' && <ClubSettings account={account} preferences={cinema} onUpdate={updateCinema}
         openAppearance={() => { closePanel(); appearance.open({ currentTarget: opener.current }); }}
         openAudio={() => { closePanel(); audio?.open('station', opener.current); }}
-        openProfile={() => { closePanel(); setProfileOpen(true); }}/>}
+        openProfile={() => { closePanel(); setProfileOpen(true); feedback.notify('panel'); }}/>}
     </ClubDialog>}
     {engineOpen && <EngineProofModal onClose={() => setEngineOpen(false)}/>}
  {profileOpen&&account&&identity&&<div className="profileShade" onMouseDown={e=>{if(e.target===e.currentTarget)setProfileOpen(false)}}><aside className="profileDrawer" role="dialog" aria-modal="true" aria-label="Player profile"><header><button id="poker-profile-close" type="button" onClick={()=>setProfileOpen(false)} aria-label="Close player profile">×</button>{identity.avatarUrl?<img src={identity.avatarUrl} alt=""/>:<div className="profileFallback">{avatarFallback(name)}</div>}<h2>{name}</h2><p>{identity.username?`@${identity.username}`:''}</p><span><PokerName/> player</span></header><section className="pokerProfileAppearance"><div><b>Appearance</b><p>{selected.name} skin</p></div><AppearanceButton/></section><section><div className="profileSectionTitle"><b>Career record</b><small>Lifetime stats</small></div>{!account.account?.stats?.handsPlayed&&<p>Your career record starts with your first hand.</p>}<div className="profileStats"><Stat label="Hands" value={account.account?.stats?.handsPlayed}/><Stat label="Tournaments" value={account.account?.stats?.tournamentsPlayed}/><Stat label="Wins" value={account.account?.stats?.tournamentWins}/><Stat label="Final Tables" value={account.account?.stats?.finalTables}/><Stat label="Knockouts" value={account.account?.stats?.knockouts}/><Stat label="Biggest Pot" value={account.account?.stats?.biggestPot}/></div></section><section className="providerLinks"><div className="profileSectionTitle"><b>Tournament hosting</b><small>{canHost?'Enabled':'Network Store'}</small></div><a className="providerLinkButton" href={NETWORK_HOST_STORE}>View tournament host license</a></section><section className="providerLinks"><div className="profileSectionTitle"><b>CrashØut NetwØrk account</b></div><a className="providerLinkButton" href={NETWORK_BASE+'/#account'}>Manage your Network account</a></section>{hasTelegram&&<section className="notificationSettings"><div className="profileSectionTitle"><b>Telegram Notifications</b><small>Bot alerts</small></div><div className="notificationList">{notificationOptions.map(([key,label,description])=>{const enabled=notifications[key]===true;return <button key={key} type="button" className={`notificationToggle ${enabled?'on':''}`} disabled={!!notificationBusy} aria-pressed={enabled} onClick={()=>updateNotification(key,!enabled)}><span><b><PokerCopy>{label}</PokerCopy></b><small>{description}</small></span><i>{notificationBusy===key?'…':enabled?'ON':'OFF'}</i></button>})}</div><p className="notificationFootnote">Turn reminders fire once per turn after 18 seconds of inactivity, before the 30-second table timeout.</p></section>}<button className="logoutButton" onClick={logout}>Log out of <PokerName/></button></aside></div>}

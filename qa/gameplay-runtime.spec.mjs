@@ -197,6 +197,7 @@ test('live snapshots render each street, all-in and split awards', async ({ page
   const board = ['Ah','7d','Tc','2s','9h'];
   const playersInHand = players.map(player => ({ ...player, bet: 0 }));
   await openTable(page, { state: pregameState() });
+  await pushState(page, pregameState()); // The first socket snapshot establishes the baseline.
   for (const [street, count] of [['preflop',0],['flop',3],['turn',4],['river',5]]) {
     await pushState(page, activeState({ street, board: board.slice(0,count), players: playersInHand }));
     await expect(page.locator('.ftp3Stage')).toHaveAttribute('data-street', street);

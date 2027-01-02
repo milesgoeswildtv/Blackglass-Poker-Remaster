@@ -1,9 +1,14 @@
-export const sampleCounts = Object.freeze({
-  deal: 3, flip: 3, flop: 2, check: 3, fold: 3, call: 3, raise: 3, chips: 3,
-  allin: 2, collect: 2, turn: 2, warning: 2, showdown: 2, win: 2, split: 2, major: 2,
-  bust: 2, navigate: 2, confirm: 2, cancel: 2,
-  'accent-neon': 1, 'accent-satanic': 1, 'accent-baddie': 1, 'accent-royalty': 1, 'accent-junkie': 1
+export const tableSamples = Object.freeze({
+  deal: 3, flip: 3, flop: 1, check: 2, fold: 2, call: 3, raise: 2,
+  allin: 2, showdown: 2, win: 1, split: 1
 });
+
+export const interfaceCues = Object.freeze({ panel: .56, confirm: .66, reject: .52, ready: .76 });
+export const sampleCounts = Object.freeze({ ...tableSamples, panel: 1, confirm: 1, reject: 1, ready: 1 });
+
+export function samplePath(cue, variant) {
+  return `/assets/poker-foley/${tableSamples[cue] ? 'table/' : 'interface/'}${cue}-${variant}.mp3`;
+}
 
 export const styles = Object.freeze({
   default: { name: 'Default · Clean felt', cutoff: 11200, presence: 0, speed: 1, room: 0 },
@@ -15,7 +20,6 @@ export const styles = Object.freeze({
 });
 
 export const gameplayCues = Object.freeze({
-  deal: .66, flip: .61, flop: .66, check: .57, fold: .54, call: .60, raise: .67,
-  chips: .47, allin: .71, collect: .54, turn: .76, warning: .70,
-  showdown: .62, win: .67, split: .65, major: .73, bust: .53
+  deal: .42, flip: .57, flop: .55, check: .60, fold: .58, call: .58, raise: .62,
+  allin: .64, showdown: .52, win: .63, split: .65
 });

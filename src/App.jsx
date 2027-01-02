@@ -1,3 +1,4 @@
+import { useInterfaceFeedback, useConfirmedArrival, useSeatAttention } from './audio/interface-feedback.js';
 import React,{useEffect,useRef,useState}from'react';
 import'./styles.css';
 import'./production-assets.css';
@@ -24,7 +25,6 @@ import{sessionToken,tournamentSessionToken,rememberPlayerSession,rememberSpectat
 import{useTableConnection}from'./useTableConnection.js';
 import{shareGameInvite}from'./platform.js';
 import{normalizePreAction,resolvePreAction}from'./pre-actions.js';
-import { useTableAudio } from './audio/use-table-audio.js';
 function nextLive(players,i){for(let k=1;k<=players.length;k++){const n=(i+k)%players.length;if(!players[n]?.eliminated)return n}return i}
 function positions(state){if(!state?.started||!state.players.length)return{};const alive=state.players.filter(p=>!p.eliminated),d=state.dealerIndex;let sb,bb;if(alive.length===2){sb=d;bb=nextLive(state.players,sb)}else{sb=nextLive(state.players,d);bb=nextLive(state.players,sb)}return{[d]:'D',[sb]:(d===sb?'D/SB':'SB'),[bb]:'BB'}}
 function fmtTime(ms){const s=Math.max(0,Math.ceil(ms/1000));return`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`}
@@ -94,6 +94,13 @@ useEffect(()=>{let live=true;fetch('/api/auth/me',{cache:'no-store'}).then(r=>r.
 useEffect(()=>{if(kind==='tournament'||!state?.postgameEndsAt)return;const delay=Math.max(0,Number(state.postgameEndsAt)-Date.now())+150,id=setTimeout(()=>{clearTableSession(code);onExit()},delay);return()=>clearTimeout(id)},[code,kind,state?.postgameEndsAt,onExit]);
 useEffect(()=>{if(kind==='tournament'||!expired||!token)return;clearTableSession(code);onExit()},[code,kind,expired,onExit,token]);
 const viewer=state?.viewer,isSpectator=viewer?.type==='spectator',me=isSpectator?null:state?.players.find(p=>p.token===token),throwTargetPlayer=state?.players.find(p=>p.id===throwTarget&&p.id!==me?.id)||null;
+const feedback=useInterfaceFeedback();
+const tablePath=`#/table/${code}`;
+useConfirmedArrival(tablePath,kind==='table'&&!!me);
+const waiting=kind==='table'&&!!me&&!!state&&!state.started&&state.street==='waiting';
+useSeatAttention(waiting?`${code}:${me.id}`:null,
+ waiting&&state.players.length>=(state.coinTable?.minPlayers||2),snapshotKind==='live'&&realtime==='live');
+
 const [entryWallet,setEntryWallet]=useState(null);
 const needsEntry=kind==='table'&&!!state?.coinTable&&!state.started&&state.street!=='finished'&&!me&&!isSpectator&&state.players.length<COIN_CAPACITY;
 useEffect(()=>{
@@ -104,15 +111,21 @@ useEffect(()=>{
   .catch(error=>{if(!controller.signal.aborted)setEntryWallet({error:error.message})});
  return ()=>controller.abort();
 },[code,needsEntry]);
-useTableAudio(`${kind}:${state?.code||code}`,state,snapshotKind,me?.id);
 useEffect(()=>{chatSeen.current=new Set();chatSeeded.current=false;setUnreadChat(0)},[code,token]);
 useEffect(()=>{const messages=Array.isArray(state?.chat)?state.chat:[],seen=chatSeen.current,selfName=String(viewer?.name||me?.name||'');if(!chatSeeded.current){for(let i=0;i<messages.length;i++){const m=messages[i],key=String(m?.id||`${m?.at||''}:${m?.name||''}:${m?.message||''}:${i}`);seen.add(key)}chatSeeded.current=true;return}let fresh=0;for(let i=0;i<messages.length;i++){const m=messages[i],key=String(m?.id||`${m?.at||''}:${m?.name||''}:${m?.message||''}:${i}`);if(seen.has(key))continue;seen.add(key);const own=selfName&&String(m?.name||'')===selfName;if(!showChat&&!own&&m?.type!=='system')fresh++}while(seen.size>180)seen.delete(seen.values().next().value);if(showChat){if(unreadChat)setUnreadChat(0)}else if(fresh)setUnreadChat(count=>count+fresh)},[state?.chat,showChat,viewer?.name,me?.name]);
-function toggleChat(){setShowChat(open=>{const next=!open;if(next)setUnreadChat(0);return next})}
+function toggleChat(){
+ if(!showChat){setUnreadChat(0);feedback.notify('panel')}
+ setShowChat(!showChat)
+}
+function toggleRoom(){if(!showRoom)feedback.notify('panel');setShowRoom(!showRoom)}
+function toggleHistory(next){if(!showHistory)feedback.notify('panel');setShowHistory(next)}
+
 useEffect(()=>{if(!preAction)return;if(!state||!me||isSpectator||Number(preAction.handNumber)!==Number(state.handNumber||0)){setPreAction(null);return}const resolved=resolvePreAction(preAction.kind,state,me);if(resolved.status==='cancel'){setPreAction(null);return}if(resolved.status!=='action'||preActionFiring.current)return;preActionFiring.current=true;setPreAction(null);submitDecision(resolved.action).finally(()=>{preActionFiring.current=false})},[preAction,state,me,isSpectator,action]);
 function queuePreAction(kind){const next=normalizePreAction(kind);if(!next||!state||!me||isSpectator)return;setPreAction(current=>current?.kind===next&&Number(current.handNumber)===Number(state.handNumber||0)?null:{kind:next,handNumber:Number(state.handNumber||0)})}
 useEffect(()=>{if(!me||isSpectator)return;const key=`${code}:${me.id}`;if(identityApplied.current===key)return;identityApplied.current=key;action('profile').then(ok=>{if(!ok)identityApplied.current=''})},[code,me?.id,isSpectator,action]);
 async function enterFromInvite(spectator) {
  if(inviteLock.current||!spectator&&state.coinTable&&!(entryWallet?.balance>=state.coinTable.buyIn))return;
+ const ticket=feedback.begin?.();
  inviteLock.current=true;
  const setPending=spectator?setWatching:setJoining;
  const endpoint=spectator?'spectate':'join';
@@ -122,15 +135,16 @@ async function enterFromInvite(spectator) {
  try{
   const response=await fetch(`/api/tables/${code}/${endpoint}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(!spectator&&state.coinTable?{coinQuote:state.coinTable.buyIn}:{})});
   const result=await response.json();
-  if(!response.ok||!result.token){setErr(result.error||message);return}
+  if(!response.ok||!result.token){setErr(result.error||message);feedback.notify('reject',ticket);return}
   const remember=spectator?rememberSpectatorSession:rememberPlayerSession;
   remember(code,result.token);
+  if(!spectator)feedback.arriving?.(tablePath,ticket);
+  setToken(result.token);
   location.hash=`#/table/${code}?token=${result.token}`;
-  location.reload();
- }catch{setErr(message)}finally{inviteLock.current=false;setPending(false)}
+ }catch{setErr(message);feedback.notify('reject',ticket)}finally{inviteLock.current=false;setPending(false)}
 }
 async function sendChat(){const message=chatDraft.trim();if(!message)return;const base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`,r=await fetch(`${base}/chat`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,message})}),j=await r.json();if(!r.ok)return setErr(j.error||'Could not send message.');setChatDraft('')}
-async function openReplay(hand){if(!hand?.handNumber)return;const base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;try{const r=await fetch(`${base}/action`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,type:'replay',handNumber:hand.handNumber})}),j=await r.json();if(!r.ok)return setErr(j.error||'Could not load that hand replay.');setReplayHand(j.hand);setErr('')}catch{setErr('Hand replay could not reach the table.')}}
+async function openReplay(hand){if(!hand?.handNumber)return;const ticket=feedback.begin?.();const base=kind==='practice'?'/api/practice':kind==='tournament'?`/api/tournaments/${code}/table`:`/api/tables/${code}`;try{const r=await fetch(`${base}/action`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,type:'replay',handNumber:hand.handNumber})}),j=await r.json();if(!r.ok){setErr(j.error||'Could not load that hand replay.');feedback.notify('reject',ticket);return}setReplayHand(j.hand);setErr('');feedback.notify('panel',ticket)}catch{setErr('Hand replay could not reach the table.');feedback.notify('reject',ticket)}}
 async function submitDecision(type,amount,targetId,extra){
  if(decisionLock.current)return false;
  decisionLock.current=true;
@@ -149,7 +163,7 @@ if(!state)return <main className="tablePage pokerEntryPage clubEntry">
  <header className="pokerRouteHeader"><button type="button" className="pokerSecondary" onClick={onExit}>← Lobby</button><Wordmark/><AppearanceButton/></header>
  <section className="pokerEntryCard" aria-live="polite">
   <div className="pokerEyebrow">{kind==='practice'?'PRACTICE':`TABLE ${code}`}</div>
-  <h1>{expired?'This game has closed.':err?'Table unavailable.':'Pulling up a chair…'}</h1>
+  <h1>{expired?'This game has closed.':err?'Table unavailable.':kind==='tournament'?'Your tournament table is ready.':'Pulling up a chair…'}</h1>
   {err&&<p><PokerCopy>{err}</PokerCopy></p>}
   {err&&<button type="button" className="pokerSecondary" onClick={onExit}>Return to lobby</button>}
  </section>
@@ -183,7 +197,7 @@ const turnRatio=state.turnDeadline&&!state.paused?Math.min(1,Math.max(0,(state.t
 const pregame=!state.started&&!finished,ready=state.players.length>=(state.coinTable?.minPlayers||2),displayCode=kind==='tournament'?`${code} • T${state.tournamentTableNumber||'?'}`:code;
 return <main className={`tablePage cinemaTableEntry ${state.started||finished?'gameplayV3Page':'pregameTablePage'}`} data-panels={(showRoom || showHistory || showChat) ? 'open' : undefined}>
 <TableTopbar code={displayCode} state={state} onExit={state.coinTable&&!finished?onDirectory||onExit:onExit} showRoom={showRoom}
-  onToggleRoom={()=>setShowRoom(open=>!open)} realtime={realtime} panelsOpen={showRoom||showHistory||showChat} onImmersion={closePanels}/>{finished&&state.coinTable&&<div className="postgameCloseBar">
+  onToggleRoom={toggleRoom} realtime={realtime} panelsOpen={showRoom||showHistory||showChat} onImmersion={closePanels}/>{finished&&state.coinTable&&<div className="postgameCloseBar">
   {state.coinTable.finalized==='settled'?state.coinTable.prizes.map(({place,coin})=>`#${place} ${coin.toLocaleString()} CØIN`).slice(0,3).join(' · ')
     :state.coinTable.finalized==='cancelled'?'Buy-ins refunded':'CØIN settlement pending'}</div>}{finished&&postgameLeft!=null&&<div className="postgameCloseBar">TABLE CLOSES IN <b>{fmtTime(postgameLeft)}</b></div>}{isSpectator&&<div className="spectatorRibbon productionSpectator">◉ WATCHING AS {viewer.name.toUpperCase()} • READ ONLY</div>}{kind==='tournament'&&<div className={`mttFieldBar ${alive<=8?'finalTable':''}`}><span>{alive<=8?'FINAL TABLE':`${alive} LEFT`}</span><b>{stackRank>0?`STACK RANK #${stackRank}`:'GLOBAL FIELD'}</b><span>TABLE {state.tournamentTableNumber||'?'}</span></div>}{kind==='tournament'&&tournamentSession?.session?.host&&state.started&&<div className="mttHostBar"><small>TOURNAMENT DIRECTOR</small><button className="ghost" onClick={()=>tournamentControl(state.paused?'resume':'pause')}>{state.paused?'Resume All Tables':'Pause All Tables'}</button><button className="ghost mttEnd" onClick={()=>{if(window.confirm('End this tournament for every table? This cannot be resumed.'))tournamentControl('end')}}>End Tournament</button></div>}{pregame&&kind==='table'&&<section className="pregameRoom" aria-label="PØker staging room"><div className="pregameHeaderLeft"><span>TABLE STAGING</span><h2>{ready?'THE TABLE IS READY.':'WAITING FOR PLAYERS.'}</h2><p>{me?.host?(state.scheduledStartAt?`Scheduled start ${new Date(state.scheduledStartAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}. Wait for confirmed seats or the end of the 15-minute hold.`:ready?'Everyone seated? Start when you’re ready to deal.':`Send the code or invite link. You need ${state.coinTable?.minPlayers||2} players to start.`):'You’re seated. The host will start when the room is ready.'}</p></div><div className="pregameHeaderRight"><div className="pregameCount"><b>{state.players.length}<small>/{state.capacity||9}</small></b><span>SEATED</span></div><div className="pregameInviteCluster">{me?.host&&<button className="pregameInviteButton" onClick={copyInvite}>{copied?'COPIED ✓':'SHARE LINK'}</button>}<strong className="pregameCode">{code}</strong></div></div>{state.coinTable&&<div className="coinStaging">
  <span>{COIN_TIERS[state.coinTable.tier]} tier · {state.startingChips.toLocaleString()} starting chips</span>
@@ -192,7 +206,7 @@ return <main className={`tablePage cinemaTableEntry ${state.started||finished?'g
  {me&&<button type="button" className="pokerSecondary"
   onClick={async()=>{if(await action(me.host?'cancelCoin':'withdrawCoin')&&!me.host){clearTableSession(code);(onDirectory||onExit)()}}}>
   {me.host?'Cancel and refund table':'Leave and refund buy-in'}</button>}
- </div>}<div className="pregameBlindBadge">{Number(state.smallBlind||0).toLocaleString()} / {Number(state.bigBlind||0).toLocaleString()} NLH</div></section>}<div className="pokerPlayZone"><PokerFelt state={state} finished={finished} pos={pos} turnLeft={turnLeft} turnRatio={turnRatio} me={me} onKick={id=>performAction('kick',0,id)} onThrowTarget={player=>setThrowTarget(player.id)} throwingEnabled={kind!=='practice'&&!!me&&!isSpectator&&!finished}/><ThrowableEffects events={throwables}/>{throwTargetPlayer&&!finished&&!isSpectator&&<ThrowablePicker target={throwTargetPlayer} onThrow={sendThrowable} onClose={()=>setThrowTarget('')}/>}<TableHUD state={state} me={me} isSpectator={isSpectator} strength={strength} turnLeft={turnLeft} turnRatio={turnRatio} position={pos[state.players.indexOf(me)]} actionPending={actionPending} raise={raise} setRaise={setRaise} showHistory={showHistory} setShowHistory={setShowHistory} showChat={showChat} chatEnabled={kind!=='practice'} unreadChat={unreadChat} onToggleChat={toggleChat} preAction={preAction?.kind||''} onPreAction={queuePreAction} showTestBot={!state.coinTable&&!state.scheduledStartAt&&testBotToolsEnabled&&(ownerTools||(!ownerToolsConfigured&&!!me?.host))} onAction={performAction}/></div><TableDrawers state={state} code={displayCode} kind={kind} left={showRoom} right={showHistory} chat={showChat}
+ </div>}<div className="pregameBlindBadge">{Number(state.smallBlind||0).toLocaleString()} / {Number(state.bigBlind||0).toLocaleString()} NLH</div></section>}<div className="pokerPlayZone"><PokerFelt key={`${state.code}:${state.tournamentTableNumber ?? ""}:${token}`} state={state} snapshotKind={snapshotKind} realtime={realtime} finished={finished} pos={pos} turnLeft={turnLeft} turnRatio={turnRatio} me={me} onKick={id=>performAction('kick',0,id)} onThrowTarget={player=>setThrowTarget(player.id)} throwingEnabled={kind!=='practice'&&!!me&&!isSpectator&&!finished}/><ThrowableEffects events={throwables}/>{throwTargetPlayer&&!finished&&!isSpectator&&<ThrowablePicker target={throwTargetPlayer} onThrow={sendThrowable} onClose={()=>setThrowTarget('')}/>}<TableHUD state={state} me={me} isSpectator={isSpectator} strength={strength} turnLeft={turnLeft} turnRatio={turnRatio} position={pos[state.players.indexOf(me)]} actionPending={actionPending} raise={raise} setRaise={setRaise} showHistory={showHistory} setShowHistory={toggleHistory} showChat={showChat} chatEnabled={kind!=='practice'} unreadChat={unreadChat} onToggleChat={toggleChat} preAction={preAction?.kind||''} onPreAction={queuePreAction} showTestBot={!state.coinTable&&!state.scheduledStartAt&&testBotToolsEnabled&&(ownerTools||(!ownerToolsConfigured&&!!me?.host))} onAction={performAction}/></div><TableDrawers state={state} code={displayCode} kind={kind} left={showRoom} right={showHistory} chat={showChat}
   closeLeft={()=>setShowRoom(false)} closeRight={()=>setShowHistory(false)} closeChat={()=>setShowChat(false)}
   onExit={onExit} onInvite={kind==='practice'?null:copyInvite} copied={copied} onReplay={openReplay} chatDraft={chatDraft}
   setChatDraft={setChatDraft} onSend={sendChat} viewer={viewer} realtime={realtime}

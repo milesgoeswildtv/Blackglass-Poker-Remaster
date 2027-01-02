@@ -1,108 +1,82 @@
-const actionCues = Object.freeze({
-  fold: 'fold', muck: 'fold', check: 'check', call: 'call', raise: 'raise', allin: 'allin', showhand: 'flip'
-});
+const actionTypes = new Set(['check', 'fold', 'call', 'raise', 'allin']);
 
-const activeStreets = new Set(['preflop', 'flop', 'turn', 'river']);
-const activeTurn = snapshot => snapshot.started && !snapshot.paused && activeStreets.has(snapshot.street)
-  ? snapshot.players?.find(player => player.turn)?.id ?? null : null;
-
-function fromAction(action) {
-  if (Object.hasOwn(actionCues, action.type)) return actionCues[action.type];
-  if (action.type !== 'timeout' && action.type !== 'sitout') return null;
-  const text = String(action.text || '').toLowerCase();
-  if (text.includes('fold')) return 'fold';
-  if (text.includes('check')) return 'check';
+export function tableAction(entry) {
+  if (actionTypes.has(entry.type)) return entry.type;
+  if (entry.type !== 'timeout' && entry.type !== 'sitout') return null;
+  if (/\bfold(?:ed)?\b/i.test(entry.text)) return 'fold';
+  if (/\bcheck(?:ed)?\b/i.test(entry.text)) return 'check';
   return null;
 }
 
-function awardCue(result, blind) {
-  if (result.pots?.some(pot => pot.winnerIds?.length > 1)) return 'split';
-  return Number(result.settledPot) >= Math.max(1, Number(blind) || 1) * 20 ? 'major' : 'win';
+// A snapshot can hide intermediate actions (e.g. several bots acted before broadcast).
+// There is only one visible action per seat in that commit.
+export function seatActions(state) {
+  const actions = new Map();
+  for (const entry of state.actionLog || []) {
+    if (!entry.id || !entry.playerId || (entry.handNumber != null && Number(entry.handNumber) !== Number(state.handNumber))) continue;
+    const type = tableAction(entry);
+    if (type) {
+      actions.delete(entry.playerId);
+      actions.set(entry.playerId, { ...entry, type });
+    }
+  }
+  return actions;
 }
 
-export function createPokerCueStream() {
-  const knownActions = new Set();
-  const announcedTurns = new Set();
-  let hand = -1, board = 0, settled = false, turn = null, warningPlayed = true;
+export function awardedPots(result) {
+  const pots = (result?.pots || []).filter(pot => pot.amount > 0 && pot.winnerIds?.length);
+  if (pots.length) return pots;
+  const awards = (result?.awards || []).filter(award => award.amount > 0 && award.playerId);
+  return awards.length ? [{ amount: awards.reduce((sum, award) => sum + Number(award.amount), 0),
+    winnerIds: awards.map(award => award.playerId) }] : [];
+}
 
-  function accept(snapshot, { live, playerId, now = Date.now() } = {}) {
-    if (!snapshot) return [];
-    const nextHand = Number(snapshot.handNumber) || 0;
-    const nextBoard = snapshot.board?.length ?? 0;
-    const nextSettled = snapshot.street === 'showdown' || snapshot.street === 'finished';
-    if (nextHand < hand || (nextHand === hand && (nextBoard < board || (settled && !nextSettled)))) return [];
+export function awardTotals(result) {
+  const totals = new Map();
+  if (result?.awards?.length) {
+    for (const { playerId, amount } of result.awards) {
+      totals.set(playerId, (totals.get(playerId) || 0) + Number(amount));
+    }
+  } else {
+    // The engine orders tied winners clockwise so the first winners receive odd chips.
+    for (const { amount, winnerIds } of awardedPots(result)) {
+      winnerIds.forEach((id, index) => {
+        const share = Math.floor(amount / winnerIds.length) + Number(index < amount % winnerIds.length);
+        totals.set(id, (totals.get(id) || 0) + share);
+      });
+    }
+  }
+  return totals;
+}
 
-    const audible = live && hand >= 0;
-    const newHand = nextHand > hand;
-    const events = [];
-    let cursor = 0;
-    const push = (cue, spacing) => {
-      events.push({ cue, delay: cursor });
-      cursor += spacing;
+export function createTablePresentation() {
+  let previous;
+  const seen = new Set();
+
+  return function present(state, { live, actions = seatActions(state) } = {}) {
+    const before = previous;
+    const newHand = !before || state.handNumber !== before.handNumber;
+    if (newHand) seen.clear();
+    previous = state;
+
+    const fresh = [];
+    for (const [id, action] of actions) {
+      if (!seen.has(action.id)) fresh.push([id, action]);
+    }
+    // Seed the entire log including intermediate actions that did not reach a seat.
+    for (const { id } of state.actionLog || []) if (id) seen.add(id);
+
+    if (!before || !live || !state.started || state.tableMove || state.street === 'finished') return null;
+    const result = state.street === 'showdown' && (state.lastResult?.handNumber == null ||
+      Number(state.lastResult.handNumber) === Number(state.handNumber)) ? state.lastResult : null;
+    const firstResult = result && (newHand || before.street !== 'showdown' || !before.lastResult);
+    const revealed = newHand || before.street !== 'showdown' ? [] : before.lastResult?.revealed || [];
+    return {
+      deal: newHand,
+      actions: fresh,
+      boardFrom: newHand ? 0 : before.board.length,
+      reveals: (result?.revealed || []).filter(entry => !revealed.some(old => old.playerId === entry.playerId)),
+      pots: firstResult ? awardedPots(result) : []
     };
-
-    if (newHand) {
-      knownActions.clear();
-      announcedTurns.clear();
-      if (audible && snapshot.started && nextHand > 0) {
-        push('chips', 105);
-        push('deal', 118);
-      }
-      settled = false;
-      board = 0;
-    }
-    const actionSounds = [];
-    for (const entry of snapshot.actionLog || []) {
-      if (!entry?.id || (entry.handNumber != null && Number(entry.handNumber) !== nextHand)) continue;
-      if (!knownActions.has(entry.id) && audible && (!entry.at || now - entry.at < 6500)) {
-        const cue = fromAction(entry);
-        if (cue) actionSounds.push(cue);
-      }
-      knownActions.add(entry.id);
-    }
-    for (const cue of actionSounds.slice(-3)) push(cue, 87);
-
-    if (audible) {
-      for (const [count, cue] of [[3, 'flop'], [4, 'flip'], [5, 'flip']]) {
-        if (board < count && nextBoard >= count) push(cue, 160);
-      }
-      if (nextSettled && !settled && snapshot.lastResult && (snapshot.lastResult.handNumber == null ||
-        Number(snapshot.lastResult.handNumber) === nextHand)) {
-        const result = snapshot.lastResult;
-        if (result.revealed?.length) push('showdown', 185);
-        if (result.awards?.length || result.pots?.length || result.settledPot > 0) {
-          push('collect', 155);
-          push(awardCue(result, snapshot.bigBlind), 0);
-        }
-        if (result.knockouts?.length) push('bust', 0);
-      }
-    }
-
-    const nextTurn = activeTurn(snapshot);
-    const deadline = Number(snapshot.turnDeadline);
-    const turnKey = nextTurn && deadline > 0 ? `${nextTurn}:${deadline}` : null;
-    const announced = !turnKey || announcedTurns.has(turnKey);
-    if (turnKey) announcedTurns.add(turnKey);
-    if (newHand || nextTurn !== turn) {
-      warningPlayed = announced || !nextTurn || (!audible && deadline - now <= 6000);
-      if (audible && !announced && nextTurn && nextTurn === playerId && deadline > now) {
-        events.push({ cue: 'turn', delay: Math.min(cursor, 105) });
-      }
-    }
-    hand = nextHand;
-    board = nextBoard;
-    settled = nextSettled;
-    turn = nextTurn;
-    return events;
-  }
-
-  function warn(snapshot, playerId, now = Date.now()) {
-    if (warningPlayed || !playerId || turn !== playerId || activeTurn(snapshot) !== playerId ||
-      Number(snapshot.handNumber) !== hand || Number(snapshot.turnDeadline) <= now ||
-      Number(snapshot.turnDeadline) - now > 6100) return false;
-    warningPlayed = true;
-    return true;
-  }
-
-  return { accept, warn };
+  };
 }
